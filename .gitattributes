@@ -1,0 +1,2 @@
+# 文本文件一律用 LF 行尾（仓库里有要在 Git Bash 下运行的脚本）
+* text=auto eol=lf

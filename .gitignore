@@ -1,0 +1,12 @@
+# 本机开发用的工作区文件，不提交
+go.work
+go.work.sum
+
+# 编译产物
+/bin/
+*.exe
+*.test
+
+# Python 的字节码缓存
+__pycache__/
+*.pyc

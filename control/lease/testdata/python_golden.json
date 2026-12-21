@@ -1,0 +1,388 @@
+{
+ "meta": {
+  "recorded_at": "2026-12-08T11:43:10+0800",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "source": {
+   "root": "/tmp/ohpcd-gosync-c2t-rec",
+   "git": null,
+   "dirty": null,
+   "files": {
+    "lease/repo.py": "004290a226e75f5e0b57d3319bf956d138079311af538d9efc8212dac0e238e3",
+    "lease/service.py": "c35d5517d1c7f5f844eb83c9498c925b1b2fd498e2b4ecf7fca9d022751ea3c2",
+    "api/envelope.py": "5e00edd719e603369964d132df8bbbf162208083271657ad98affa02a27febfc"
+   }
+  },
+  "deps": {
+   "fastapi": "0.165.0",
+   "starlette": "1.10.0"
+  }
+ },
+ "constants": {
+  "lease_ttl_seconds": 300.0,
+  "heartbeat_interval_seconds": 45.0,
+  "worker_dead_after_seconds": 120.0,
+  "infra_failure_multiplier": 3
+ },
+ "claimed_task_fields": [
+  "task_id",
+  "fencing_token",
+  "lease_expires_at",
+  "payload",
+  "min_protocol_minor"
+ ],
+ "sql": {
+  "_LOCK_WORKER": "SELECT w.running_tasks, w.max_concurrent_tasks, w.capabilities, w.task_types, w.isolation_level, w.available, w.worker_group_id, g.visibility AS group_visibility FROM workers w LEFT JOIN worker_groups g ON g.group_id = w.worker_group_id WHERE w.worker_id = :worker_id FOR UPDATE OF w",
+  "_PICK_TASK": "\n    WITH candidate AS (\n        SELECT t.task_id\n        FROM tasks t\n        WHERE t.status = 'queued'\n          AND t.tenant_id = :tenant_id\n          AND (t.next_retry_at IS NULL OR t.next_retry_at <= now())\n          AND (t.deadline_at IS NULL OR t.deadline_at > now())\n          AND t.capabilities_required <@ CAST(:capabilities AS jsonb)\n          AND (\n                jsonb_array_length(CAST(:task_types AS jsonb)) = 0\n                OR t.payload->>'type' IN (\n                    SELECT jsonb_array_elements_text(CAST(:task_types AS jsonb))\n                )\n          )\n          AND (\n                :isolation_level = 'strong'\n                OR t.isolation_requirement = 'degraded'\n                OR (:isolation_level = 'workspace' AND t.isolation_requirement = 'workspace')\n          )\n          AND (\n                :group_visibility = 'all'\n                OR t.repo_id IS NULL\n                OR EXISTS (\n                    SELECT 1 FROM worker_group_repositories gr\n                    WHERE gr.group_id = CAST(:worker_group_id AS uuid) AND gr.repo_id = t.repo_id\n                )\n          )\n          AND (\n                t.worker_group_id IS NULL\n                OR t.worker_group_id = CAST(:worker_group_id AS uuid)\n          )\n        ORDER BY t.priority DESC, t.created_at ASC,\n                 COALESCE(\n                     CASE WHEN jsonb_typeof(t.payload->'job'->'position') = 'number'\n                          THEN (t.payload->'job'->>'position')::int END,\n                     2147483647),\n                 t.task_id\n        FOR UPDATE SKIP LOCKED\n        LIMIT 1\n    )\n    UPDATE tasks t\n    SET status = 'claimed',\n        lease_owner = :worker_id,\n        lease_expires_at = now() + :ttl_seconds * interval '1 second',\n        fencing_token = t.fencing_token + 1,\n        updated_at = now()\n    FROM candidate c\n    WHERE t.task_id = c.task_id\n      AND t.status = 'queued'\n    RETURNING t.task_id, t.fencing_token, t.lease_expires_at, t.payload\n    ",
+  "_INSERT_LEASE": "INSERT INTO leases (lease_id, task_id, worker_id, fencing_token, expires_at) VALUES (gen_random_uuid(), :task_id, :worker_id, :fencing_token, :expires_at)",
+  "_BUMP_WORKER_LOAD": "UPDATE workers SET running_tasks = running_tasks + 1, last_heartbeat_at = now() WHERE worker_id = :worker_id",
+  "_RENEW": "\n    UPDATE tasks\n    SET lease_expires_at = now() + :ttl_seconds * interval '1 second',\n        updated_at = now()\n    WHERE task_id = :task_id\n      AND lease_owner = :worker_id\n      AND fencing_token = :fencing_token\n      AND status IN ('claimed', 'running', 'verifying', 'waiting_human')\n    RETURNING lease_expires_at\n    ",
+  "_HEARTBEAT_WORKER": "UPDATE workers SET last_heartbeat_at = now(), available = :available WHERE worker_id = :worker_id",
+  "_WORKER_ALIVE": "SELECT running_tasks, max_concurrent_tasks FROM workers WHERE worker_id = :worker_id",
+  "_EXPIRED": "\n    WITH expired AS (\n        SELECT task_id, lease_owner\n        FROM tasks\n        WHERE status IN ('claimed', 'running', 'verifying', 'waiting_human')\n          AND lease_expires_at <= now()\n        FOR UPDATE SKIP LOCKED\n    )\n    UPDATE tasks t\n    SET status = 'lease_expired',\n        fencing_token = t.fencing_token + 1,\n        lease_owner = NULL,\n        lease_expires_at = NULL,\n        updated_at = now()\n    FROM expired e\n    WHERE t.task_id = e.task_id\n    RETURNING t.task_id, e.lease_owner AS old_owner\n    ",
+  "_CLOSE_LEASE": "UPDATE leases SET released_at = now() WHERE task_id = :task_id AND released_at IS NULL",
+  "_DEC_WORKER_LOAD": "UPDATE workers SET running_tasks = GREATEST(0, running_tasks - 1) WHERE worker_id = :worker_id",
+  "_PROGRESS": "\n    UPDATE tasks\n    SET progress = CAST(:progress AS jsonb),\n        checkpoint_ref = COALESCE(CAST(:checkpoint_ref AS text), checkpoint_ref),\n        updated_at = now()\n    WHERE task_id = :task_id\n      AND lease_owner = :worker_id\n      AND fencing_token = :fencing_token\n      AND status IN ('claimed', 'running')\n    ",
+  "_TASK_STATE": "SELECT status, attempts, infra_failures, max_attempts, deadline_at, lease_owner, cancel_requested_at, cancel_reason FROM tasks WHERE task_id = :task_id FOR UPDATE",
+  "_CANCEL_UNCLAIMED": "\n    UPDATE tasks\n    SET status = 'dead_letter', error = :error, next_retry_at = NULL,\n        finished_at = now(), updated_at = now()\n    WHERE task_id = :task_id AND status IN ('queued', 'lease_expired')\n    ",
+  "_CANCEL_LEASED": "\n    UPDATE tasks\n    SET status = 'dead_letter', error = :error,\n        lease_owner = NULL, lease_expires_at = NULL,\n        fencing_token = fencing_token + 1,\n        finished_at = now(), updated_at = now()\n    WHERE task_id = :task_id\n      AND status IN ('claimed', 'running', 'verifying', 'waiting_human')\n    ",
+  "_REQUEST_CANCEL": "\n    UPDATE tasks\n    SET cancel_requested_at = coalesce(cancel_requested_at, now()),\n        cancel_reason = coalesce(cancel_reason, :reason),\n        updated_at = now()\n    WHERE task_id = :task_id\n      AND status IN ('claimed', 'running', 'verifying', 'waiting_human')\n    ",
+  "_CANCEL_OVERDUE": "\n    SELECT task_id, cancel_reason\n    FROM tasks\n    WHERE cancel_requested_at IS NOT NULL AND cancel_requested_at < :older_than\n      AND status IN ('claimed', 'running', 'verifying', 'waiting_human')\n    ORDER BY task_id\n    FOR UPDATE SKIP LOCKED\n    ",
+  "_CANCEL_REQUEST_REASON": "SELECT cancel_reason FROM tasks WHERE task_id = :task_id AND cancel_requested_at IS NOT NULL",
+  "_FINISH_CANCELLED": "\n    UPDATE tasks\n    SET status = 'dead_letter', error = :error, next_retry_at = NULL,\n        lease_owner = NULL, lease_expires_at = NULL,\n        fencing_token = fencing_token + 1,\n        finished_at = now(), updated_at = now()\n    WHERE task_id = :task_id\n      AND lease_owner = :worker_id AND fencing_token = :fencing_token\n      AND status IN ('claimed', 'running', 'verifying', 'waiting_human')\n    ",
+  "_REQUEUE": "\n    UPDATE tasks\n    SET status = :new_status, error = :error, next_retry_at = :next_retry_at,\n        infra_failures = infra_failures + 1,\n        finished_at = CASE WHEN :finish THEN now() ELSE finished_at END,\n        updated_at = now()\n    WHERE task_id = :task_id AND status = 'lease_expired'\n    ",
+  "_SYSTEM_RENEW": "\n    UPDATE tasks\n    SET lease_expires_at = now() + :ttl_seconds * interval '1 second', updated_at = now()\n    WHERE status IN ('verifying', 'waiting_human')\n      AND (deadline_at IS NULL OR deadline_at > now())\n    ",
+  "_HELD_PAYLOAD": "\n    SELECT payload\n    FROM tasks\n    WHERE task_id = CAST(:task_id AS uuid)\n      AND lease_owner = :worker_id\n      AND fencing_token = :fencing_token\n      AND status IN ('claimed', 'running', 'waiting_human')\n    ",
+  "_FENCED": "task_id = :task_id AND lease_owner = :worker_id AND fencing_token = :fencing_token AND status = :expect_status",
+  "_FAILED_SET_EXPR": "status = :new_status, error = :error, attempts = :attempts, infra_failures = infra_failures + :infra_inc, next_retry_at = :next_retry_at, lease_owner = NULL, lease_expires_at = NULL, fencing_token = fencing_token + 1, updated_at = now()",
+  "CANCEL_REQUESTED": "cancel_requested",
+  "CANCEL_ALREADY_REQUESTED": "cancel_requested_already"
+ },
+ "set_exprs": [
+  "status = 'completed', finished_at = now(), lease_owner = NULL, lease_expires_at = NULL, updated_at = now()",
+  "status = 'running', started_at = now(), updated_at = now()",
+  "status = 'running', updated_at = now()",
+  "status = 'verifying', result_ref = :result_ref, updated_at = now()",
+  "status = 'waiting_human', updated_at = now()",
+  "status = :new_status, error = :error, attempts = :attempts, infra_failures = infra_failures + :infra_inc, next_retry_at = :next_retry_at, lease_owner = NULL, lease_expires_at = NULL, fencing_token = fencing_token + 1, updated_at = now()"
+ ],
+ "whitelist": {
+  "rows": [
+   {
+    "expr": "status = 'running', updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'verifying', result_ref = :result_ref, updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = :new_status, error = :error, attempts = :attempts, infra_failures = infra_failures + :infra_inc, next_retry_at = :next_retry_at, lease_owner = NULL, lease_expires_at = NULL, fencing_token = fencing_token + 1, updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "lease_expires_at = now() + :ttl_seconds * interval '1 second'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running'; DROP TABLE tasks; --",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running' OR 1=1",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "error = 'x' || current_user || 'y'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running', lease_owner = (SELECT worker_id FROM workers LIMIT 1)",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = E'\\x27'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = $${a}$$",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running'",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status='running'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running', updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'running',updated_at = now()",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running', updated_at = now(), ",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": " status = 'running'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running' ",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running'\n",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running'\t",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'running' --",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "lease_owner = NULL",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = NULL",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "attempts = :attempts",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "attempts = attempts + 1",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "fencing_token = fencing_token + :inc",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'x', error = 'y'",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "a = NULL, b = NULL, c = NULL",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'running', lease_owner = :owner",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'running', error = error + :inc",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'running', updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now(), updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "attempts = attempts + 1.5",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "attempts = attempts - 1",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "attempts = attempts + 1 + 2",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = :Name",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = CURRENT_TIMESTAMP",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = $$x$$",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'it''s'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'a\\'",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'run\nning'",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = '中文'",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "Status = 'running'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status1 = 'running'",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "attempts = attempts + ٣",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "attempts = attempts + ²",
+    "expect": false,
+    "accept": false
+   },
+   {
+    "expr": "status = 'completed', finished_at = now(), lease_owner = NULL, lease_expires_at = NULL, updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'running', started_at = now(), updated_at = now()",
+    "expect": true,
+    "accept": true
+   },
+   {
+    "expr": "status = 'waiting_human', updated_at = now()",
+    "expect": true,
+    "accept": true
+   }
+  ]
+ },
+ "errors": [
+  {
+   "class": "LeaseError",
+   "mro": [
+    "LeaseError",
+    "RuntimeError"
+   ],
+   "code": "lease_error",
+   "message": "m-lease_error",
+   "expect_status": 409,
+   "http": {
+    "status": 409,
+    "body": {
+     "ok": false,
+     "data": null,
+     "error": {
+      "code": "lease_error",
+      "message": "m-lease_error",
+      "fencing_token": 0
+     }
+    }
+   }
+  },
+  {
+   "class": "FencingConflict",
+   "mro": [
+    "FencingConflict",
+    "LeaseError",
+    "RuntimeError"
+   ],
+   "code": "fencing_conflict",
+   "message": "m-fencing_conflict",
+   "expect_status": 409,
+   "http": {
+    "status": 409,
+    "body": {
+     "ok": false,
+     "data": null,
+     "error": {
+      "code": "fencing_conflict",
+      "message": "m-fencing_conflict",
+      "fencing_token": 0
+     }
+    }
+   }
+  },
+  {
+   "class": "WorkerAtCapacity",
+   "mro": [
+    "WorkerAtCapacity",
+    "LeaseError",
+    "RuntimeError"
+   ],
+   "code": "worker_at_capacity",
+   "message": "m-worker_at_capacity",
+   "expect_status": 429,
+   "http": {
+    "status": 429,
+    "body": {
+     "ok": false,
+     "data": null,
+     "error": {
+      "code": "worker_at_capacity",
+      "message": "m-worker_at_capacity",
+      "fencing_token": 0
+     }
+    }
+   }
+  }
+ ]
+}

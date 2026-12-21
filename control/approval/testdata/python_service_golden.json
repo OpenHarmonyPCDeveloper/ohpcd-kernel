@@ -1,0 +1,6986 @@
+{
+ "meta": {
+  "recorded_at": "2026-12-04T14:27:22+0800",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "source": {
+   "root": "/opt/ohpcd-control",
+   "git": null,
+   "dirty": null,
+   "files": {
+    "approval/service.py": "693ddb984b47c99790bbc7513367c57fb7804ad871e0b9338cefe333de5fec80",
+    "approval/policy.py": "38ac75d7536c721c2f754cc5436cd605561a5f53d69d4f7e2e61e465ed5d1e9e",
+    "approval/injection.py": "53e69a936cf3500f8d7945c5085c8e95bb75e381d7f6aab68fee3bf73a19ce15",
+    "domain/errors.py": "5cedd4aa44c5afdd75145e6f57b1a080b286dee0892b7e2245ab6b4b25cc3ecc"
+   }
+  },
+  "tests": {
+   "tests/unit/test_approval_injection.py": "9fc46c0d760b0e71300f215e13eabf170da3ef2b146002646bd453a45d30d58b"
+  }
+ },
+ "sql": {
+  "request.lock_task": {
+   "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+   "names": [
+    "task_id"
+   ]
+  },
+  "request.pending_for_task": {
+   "text": "SELECT request_id FROM approval_requests WHERE task_id = :task_id AND status = 'pending' ORDER BY requested_at LIMIT 1",
+   "names": [
+    "task_id"
+   ]
+  },
+  "cancel_stale.update": {
+   "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+   "names": [
+    "at",
+    "by",
+    "note",
+    "task_id"
+   ]
+  },
+  "request.insert": {
+   "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+   "names": [
+    "request_id",
+    "task_id",
+    "worker_id",
+    "fencing_token",
+    "action",
+    "target",
+    "reason",
+    "risk",
+    "signals",
+    "status",
+    "requested_at",
+    "decided_at",
+    "decided_by",
+    "decision_note"
+   ]
+  },
+  "decide.lock_task": {
+   "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+   "names": [
+    "request_id"
+   ]
+  },
+  "decide.lock_request": {
+   "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+   "names": [
+    "request_id"
+   ]
+  },
+  "get.select": {
+   "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id",
+   "names": [
+    "request_id"
+   ]
+  },
+  "decide.update": {
+   "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+   "names": [
+    "status",
+    "at",
+    "by",
+    "note",
+    "request_id"
+   ]
+  },
+  "_COLUMNS": {
+   "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id",
+   "names": []
+  },
+  "_COUNT": {
+   "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id",
+   "names": []
+  },
+  "_ORDER_PAGE": {
+   "text": " ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+   "names": [
+    "limit",
+    "offset"
+   ]
+  },
+  "_where.none": {
+   "text": "",
+   "names": []
+  },
+  "_where.status": {
+   "text": " WHERE a.status = :status",
+   "names": [
+    "status"
+   ]
+  },
+  "_where.tenant": {
+   "text": " WHERE t.tenant_id = CAST(:tenant_id AS uuid)",
+   "names": [
+    "tenant_id"
+   ]
+  },
+  "_where.both": {
+   "text": " WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid)",
+   "names": [
+    "status",
+    "tenant_id"
+   ]
+  }
+ },
+ "flows": {
+  "request": [
+   {
+    "case": "ok",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {},
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": null,
+       "reason": null,
+       "risk": "unknown",
+       "signals": "[]",
+       "status": "pending",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.requested",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"fencing_token\": 7, \"action\": \"pkg.upload\", \"target\": null, \"reason\": null, \"risk\": \"unknown\", \"superseded\": []}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.waiting_human",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"action\": \"pkg.upload\"}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": null,
+     "reason": null,
+     "risk": "unknown",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "ok_with_target_reason_and_superseded",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "target": {
+      "kind": "str",
+      "value": "ohpcd-demo"
+     },
+     "reason": {
+      "kind": "str",
+      "value": "发布新版本"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {
+      "rows": [
+       [
+        "9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b"
+       ],
+       [
+        "1b2c3d4e-5f60-4718-9a0b-1c2d3e4f5a6b"
+       ]
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "unknown",
+       "signals": "[]",
+       "status": "pending",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.requested",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"fencing_token\": 7, \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"reason\": \"发布新版本\", \"risk\": \"unknown\", \"superseded\": [\"9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b\", \"1b2c3d4e-5f60-4718-9a0b-1c2d3e4f5a6b\"]}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.waiting_human",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"action\": \"pkg.upload\"}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "unknown",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "already_pending",
+    "expect": "409:approval_already_pending",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "waiting_human",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {
+      "scalar": "9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b"
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT request_id FROM approval_requests WHERE task_id = :task_id AND status = 'pending' ORDER BY requested_at LIMIT 1",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     }
+    ],
+    "error": {
+     "class": "Conflict",
+     "code": "approval_already_pending",
+     "http_status": 409,
+     "message": "task 2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34 is already waiting for human approval",
+     "details": [
+      [
+       "task_id",
+       "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      ],
+      [
+       "request_id",
+       "9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b"
+      ]
+     ]
+    }
+   },
+   {
+    "case": "already_pending_without_row",
+    "expect": "409:approval_already_pending",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "waiting_human",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT request_id FROM approval_requests WHERE task_id = :task_id AND status = 'pending' ORDER BY requested_at LIMIT 1",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     }
+    ],
+    "error": {
+     "class": "Conflict",
+     "code": "approval_already_pending",
+     "http_status": 409,
+     "message": "task 2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34 is already waiting for human approval",
+     "details": [
+      [
+       "task_id",
+       "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      ],
+      [
+       "request_id",
+       null
+      ]
+     ]
+    }
+   },
+   {
+    "case": "waiting_human_other_worker",
+    "expect": "FencingConflict",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "waiting_human",
+        "lease_owner": "c1a8e6d4-2f7b-4e9d-a3c5-7b9f1d3e5a82",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "waiting_human_stale_token",
+    "expect": "FencingConflict",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "waiting_human",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 6
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "waiting_human_no_owner",
+    "expect": "FencingConflict",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "waiting_human",
+        "lease_owner": null,
+        "fencing_token": 7
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "task_not_running",
+    "expect": "FencingConflict",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "queued",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     }
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "task_not_found",
+    "expect": "404:task not found",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     }
+    ],
+    "error": {
+     "class": "NotFound",
+     "code": "not_found",
+     "http_status": 404,
+     "message": "task not found: 2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "details": []
+    }
+   },
+   {
+    "case": "ids_in_other_spellings",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2A6C4E10-9F3B-4D7A-8E15-6B2C9D0A1F34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "{0B9E7C5A-3D1F-4B3E-8A2C-5D7F9B1E3C65}"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {},
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": null,
+       "reason": null,
+       "risk": "unknown",
+       "signals": "[]",
+       "status": "pending",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.requested",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"fencing_token\": 7, \"action\": \"pkg.upload\", \"target\": null, \"reason\": null, \"risk\": \"unknown\", \"superseded\": []}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.waiting_human",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"action\": \"pkg.upload\"}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": null,
+     "reason": null,
+     "risk": "unknown",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "action_at_limit",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {},
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "target": null,
+       "reason": null,
+       "risk": "unknown",
+       "signals": "[]",
+       "status": "pending",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.requested",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"fencing_token\": 7, \"action\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"target\": null, \"reason\": null, \"risk\": \"unknown\", \"superseded\": []}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.waiting_human",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"action\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "target": null,
+     "reason": null,
+     "risk": "unknown",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "action_multibyte_at_limit",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {},
+     {}
+    ],
+    "stubs": {
+     "lease.enter_waiting_human": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标",
+       "target": null,
+       "reason": null,
+       "risk": "unknown",
+       "signals": "[]",
+       "status": "pending",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.requested",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"fencing_token\": 7, \"action\": \"标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标\", \"target\": null, \"reason\": null, \"risk\": \"unknown\", \"superseded\": []}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.waiting_human",
+      "actor": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"action\": \"标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标\"}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标",
+     "target": null,
+     "reason": null,
+     "risk": "unknown",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "injection_auto_rejected",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "reason": {
+      "kind": "str",
+      "value": "AKIAIOSFODNN7EXAMPLE"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "status": "running",
+        "lease_owner": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7
+       }
+      ]
+     },
+     {},
+     {}
+    ],
+    "stubs": {
+     "lease.reject_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT status, lease_owner, fencing_token FROM tasks WHERE task_id = :task_id FOR UPDATE",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+      }
+     },
+     {
+      "call": "lease.enter_waiting_human",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     },
+     {
+      "call": "lease.reject_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "error": "injection_suspected: embedded_secret"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "INSERT INTO approval_requests (request_id, task_id, worker_id, fencing_token, action, target, reason, risk, injection_signals, status, requested_at, decided_at, decided_by, decision_note) VALUES (:request_id, :task_id, :worker_id, :fencing_token, :action, :target, :reason, :risk, CAST(:signals AS jsonb), :status, :requested_at, :decided_at, :decided_by, :decision_note)",
+      "params": {
+       "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": null,
+       "reason": "AKIAIOSFODNN7EXAMPLE",
+       "risk": "unknown",
+       "signals": "[\"embedded_secret\"]",
+       "status": "auto_rejected",
+       "requested_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "decided_by": "system",
+       "decision_note": "auto_rejected: injection_suspected (embedded_secret)"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "injection.blocked",
+      "actor": "system",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"signals\": [\"embedded_secret\"]}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.rejected",
+      "actor": "system",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"risk\": \"unknown\", \"auto\": true, \"signals\": [\"embedded_secret\"], \"superseded\": []}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.rejected",
+      "actor": "system",
+      "payload_json": "{\"request_id\": \"f0e1d2c3-b4a5-4968-8777-665544332211\", \"decided_by\": \"system\", \"auto\": true, \"signals\": [\"embedded_secret\"]}"
+     }
+    ],
+    "value": {
+     "request_id": "f0e1d2c3-b4a5-4968-8777-665544332211",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": null,
+     "reason": "AKIAIOSFODNN7EXAMPLE",
+     "risk": "unknown",
+     "injection_signals": [
+      "embedded_secret"
+     ],
+     "status": "auto_rejected",
+     "requested_at": "2026-12-04T09:30:15.123456Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "system",
+     "decision_note": "auto_rejected: injection_suspected (embedded_secret)",
+     "task_status": "dead_letter"
+    }
+   },
+   {
+    "case": "task_id_not_uuid",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "not-a-uuid"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "task_id_none",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "none",
+      "value": null
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "task_id_int",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "int",
+      "value": 5
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "task_id_list",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "list",
+      "value": []
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "worker_id_not_uuid",
+    "expect": "422:worker_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "worker_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "token_negative",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": -1
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "token_bool",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "bool",
+      "value": true
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "token_float",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "float",
+      "value": 7.0
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "token_text",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "str",
+      "value": "7"
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "token_none",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "none",
+      "value": null
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "action_none",
+    "expect": "422:action 必填",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 必填",
+     "details": []
+    }
+   },
+   {
+    "case": "action_blank",
+    "expect": "422:action 不能为空",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": " \t　"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 不能为空",
+     "details": []
+    }
+   },
+   {
+    "case": "action_int",
+    "expect": "422:action 必须是字符串",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 必须是字符串",
+     "details": []
+    }
+   },
+   {
+    "case": "action_nul",
+    "expect": "422:action 不能包含 NUL 字符",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "a\u0000b"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 不能包含 NUL 字符",
+     "details": []
+    }
+   },
+   {
+    "case": "action_too_long",
+    "expect": "422:action 超过长度上限 200",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 超过长度上限 200",
+     "details": []
+    }
+   },
+   {
+    "case": "action_multibyte_over",
+    "expect": "422:action 超过长度上限 200",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标标"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 超过长度上限 200",
+     "details": []
+    }
+   },
+   {
+    "case": "target_too_long",
+    "expect": "422:target 超过长度上限 1024",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "target": {
+      "kind": "str",
+      "value": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "target 超过长度上限 1024",
+     "details": []
+    }
+   },
+   {
+    "case": "target_int",
+    "expect": "422:target 必须是字符串",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "target": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "target 必须是字符串",
+     "details": []
+    }
+   },
+   {
+    "case": "target_nul",
+    "expect": "422:target 不能包含 NUL 字符",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "target": {
+      "kind": "str",
+      "value": "a\u0000b"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "target 不能包含 NUL 字符",
+     "details": []
+    }
+   },
+   {
+    "case": "reason_too_long",
+    "expect": "422:reason 超过长度上限 4000",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "reason": {
+      "kind": "str",
+      "value": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "reason 超过长度上限 4000",
+     "details": []
+    }
+   },
+   {
+    "case": "reason_nul",
+    "expect": "422:reason 不能包含 NUL 字符",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "reason": {
+      "kind": "str",
+      "value": "a\u0000b"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "reason 不能包含 NUL 字符",
+     "details": []
+    }
+   },
+   {
+    "case": "order_task_id_first",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "nope"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "nope"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": -1
+     },
+     "action": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "order_token_before_action",
+    "expect": "422:fencing_token 必须是非负整数",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": -1
+     },
+     "action": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "fencing_token 必须是非负整数",
+     "details": []
+    }
+   },
+   {
+    "case": "order_action_before_target",
+    "expect": "422:action 必填",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "none",
+      "value": null
+     },
+     "target": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "action 必填",
+     "details": []
+    }
+   },
+   {
+    "case": "order_target_before_reason",
+    "expect": "422:target 必须是字符串",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     "worker_id": {
+      "kind": "str",
+      "value": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65"
+     },
+     "fencing_token": {
+      "kind": "int",
+      "value": 7
+     },
+     "action": {
+      "kind": "str",
+      "value": "pkg.upload"
+     },
+     "target": {
+      "kind": "int",
+      "value": 5
+     },
+     "reason": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "target 必须是字符串",
+     "details": []
+    }
+   }
+  ],
+  "decide": [
+   {
+    "case": "approve",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approve_with_note",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     },
+     "note": {
+      "kind": "str",
+      "value": "可以发布"
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": "可以发布",
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": \"可以发布\"}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": "可以发布",
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approve_row_without_optionals",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": null,
+        "reason": null,
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": null, \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": null,
+     "reason": null,
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approve_row_with_decided_columns",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"destructive\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "destructive",
+     "injection_signals": [
+      "rule.one",
+      "rule.two"
+     ],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "reject",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": false
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.reject_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.reject_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "error": "rejected by alice"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "rejected",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.rejected",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.rejected",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "rejected",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": null,
+     "task_status": "dead_letter"
+    }
+   },
+   {
+    "case": "reject_with_note",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": false
+     },
+     "note": {
+      "kind": "str",
+      "value": "版本有问题"
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.reject_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.reject_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "error": "rejected by alice: 版本有问题"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "rejected",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": "版本有问题",
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.rejected",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": \"版本有问题\"}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.rejected",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "rejected",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": "版本有问题",
+     "task_status": "dead_letter"
+    }
+   },
+   {
+    "case": "not_found_no_task",
+    "expect": "404:approval request not found",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "error": {
+     "class": "NotFound",
+     "code": "not_found",
+     "http_status": 404,
+     "message": "approval request not found: 5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "details": []
+    }
+   },
+   {
+    "case": "not_found_no_request",
+    "expect": "404:approval request not found",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "error": {
+     "class": "NotFound",
+     "code": "not_found",
+     "http_status": 404,
+     "message": "approval request not found: 5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "details": []
+    }
+   },
+   {
+    "case": "already_decided",
+    "expect": "409:approval_not_pending",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "error": {
+     "class": "Conflict",
+     "code": "approval_not_pending",
+     "http_status": 409,
+     "message": "approval request 5c4d3e2f-1a0b-4968-8777-abcdef012345 is approved, not pending",
+     "details": [
+      [
+       "request_id",
+       "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      ],
+      [
+       "status",
+       "approved"
+      ]
+     ]
+    }
+   },
+   {
+    "case": "already_cancelled",
+    "expect": "409:approval_not_pending",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "cancelled",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "error": {
+     "class": "Conflict",
+     "code": "approval_not_pending",
+     "http_status": 409,
+     "message": "approval request 5c4d3e2f-1a0b-4968-8777-abcdef012345 is cancelled, not pending",
+     "details": [
+      [
+       "request_id",
+       "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      ],
+      [
+       "status",
+       "cancelled"
+      ]
+     ]
+    }
+   },
+   {
+    "case": "resume_fenced",
+    "expect": "FencingConflict",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "reject_fenced",
+    "expect": "FencingConflict",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": false
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     }
+    ],
+    "stubs": {
+     "lease.reject_from_waiting": {
+      "error": {
+       "class": "FencingConflict",
+       "message": "fencing token mismatch"
+      }
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.reject_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "error": "rejected by alice"
+      }
+     }
+    ],
+    "error": {
+     "class": "FencingConflict",
+     "message": "fencing token mismatch"
+    }
+   },
+   {
+    "case": "request_id_in_other_spelling",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5C4D3E2F-1A0B-4968-8777-ABCDEF012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "alice",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "alice",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"alice\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "alice",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approver_at_limit",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approver_keeps_spaces",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": " alice "
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {
+     "lease.resume_from_waiting": {
+      "value": null
+     }
+    },
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT t.task_id FROM tasks t WHERE t.task_id = (SELECT a.task_id FROM approval_requests a WHERE a.request_id = :request_id) FOR UPDATE",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id FOR UPDATE OF a",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "lease.resume_from_waiting",
+      "kwargs": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7
+      }
+     },
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = :status, decided_at = :at, decided_by = :by, decision_note = :note WHERE request_id = :request_id",
+      "params": {
+       "status": "approved",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": " alice ",
+       "note": null,
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "approval.granted",
+      "actor": " alice ",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"task_id\": \"2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34\", \"worker_id\": \"0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65\", \"action\": \"pkg.upload\", \"target\": \"ohpcd-demo\", \"risk\": \"side_effect\", \"auto\": false, \"note\": null}"
+     },
+     {
+      "call": "audit.record_task",
+      "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+      "event_type": "task.approved",
+      "actor": " alice ",
+      "payload_json": "{\"request_id\": \"5c4d3e2f-1a0b-4968-8777-abcdef012345\", \"action\": \"pkg.upload\", \"decided_by\": \" alice \"}"
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:30:15.123456Z",
+     "decided_by": " alice ",
+     "decision_note": null,
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "approver_none",
+    "expect": "422:approver 必填",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "none",
+      "value": null
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approver 必填",
+     "details": []
+    }
+   },
+   {
+    "case": "approver_blank",
+    "expect": "422:approver 不能为空",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": " 　"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approver 不能为空",
+     "details": []
+    }
+   },
+   {
+    "case": "approver_int",
+    "expect": "422:approver 必须是字符串",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "int",
+      "value": 5
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approver 必须是字符串",
+     "details": []
+    }
+   },
+   {
+    "case": "approver_too_long",
+    "expect": "422:approver 超过长度上限 200",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approver 超过长度上限 200",
+     "details": []
+    }
+   },
+   {
+    "case": "approve_int",
+    "expect": "422:approve 必须是布尔值",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "int",
+      "value": 1
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approve 必须是布尔值",
+     "details": []
+    }
+   },
+   {
+    "case": "approve_none",
+    "expect": "422:approve 必须是布尔值",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approve 必须是布尔值",
+     "details": []
+    }
+   },
+   {
+    "case": "approve_text",
+    "expect": "422:approve 必须是布尔值",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "str",
+      "value": "yes"
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approve 必须是布尔值",
+     "details": []
+    }
+   },
+   {
+    "case": "note_too_long",
+    "expect": "422:note 超过长度上限 2000",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     },
+     "note": {
+      "kind": "str",
+      "value": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "note 超过长度上限 2000",
+     "details": []
+    }
+   },
+   {
+    "case": "note_int",
+    "expect": "422:note 必须是字符串",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     },
+     "note": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "note 必须是字符串",
+     "details": []
+    }
+   },
+   {
+    "case": "note_nul",
+    "expect": "422:note 不能包含 NUL 字符",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     },
+     "note": {
+      "kind": "str",
+      "value": "a\u0000b"
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "note 不能包含 NUL 字符",
+     "details": []
+    }
+   },
+   {
+    "case": "request_id_not_uuid",
+    "expect": "422:request_id 必须是 UUID",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "nope"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "request_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "order_request_id_first",
+    "expect": "422:request_id 必须是 UUID",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "nope"
+     },
+     "approver": {
+      "kind": "none",
+      "value": null
+     },
+     "approve": {
+      "kind": "int",
+      "value": 1
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "request_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "order_approver_before_approve",
+    "expect": "422:approver 必填",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "none",
+      "value": null
+     },
+     "approve": {
+      "kind": "int",
+      "value": 1
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approver 必填",
+     "details": []
+    }
+   },
+   {
+    "case": "order_approve_before_note",
+    "expect": "422:approve 必须是布尔值",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     },
+     "approver": {
+      "kind": "str",
+      "value": "alice"
+     },
+     "approve": {
+      "kind": "int",
+      "value": 1
+     },
+     "note": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [
+     {
+      "scalar": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     },
+     {}
+    ],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "approve 必须是布尔值",
+     "details": []
+    }
+   }
+  ],
+  "list_pending": [
+   {
+    "case": "first_page",
+    "expect": "ok",
+    "input": {},
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "pending",
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "by_tenant_second_page",
+    "expect": "ok",
+    "input": {
+     "tenant_id": {
+      "kind": "str",
+      "value": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19"
+     },
+     "limit": {
+      "kind": "int",
+      "value": 1
+     },
+     "offset": {
+      "kind": "int",
+      "value": 1
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid)",
+      "params": {
+       "status": "pending",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid) ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "pending",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19",
+       "limit": 1,
+       "offset": 1
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "offset_past_end",
+    "expect": "ok",
+    "input": {
+     "offset": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     }
+    ],
+    "value": [
+     [],
+     2
+    ]
+   },
+   {
+    "case": "limit_zero",
+    "expect": "ok",
+    "input": {
+     "limit": {
+      "kind": "int",
+      "value": 0
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     }
+    ],
+    "value": [
+     [],
+     2
+    ]
+   },
+   {
+    "case": "empty",
+    "expect": "ok",
+    "input": {},
+    "script": [
+     {
+      "scalar_one": 0
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     }
+    ],
+    "value": [
+     [],
+     0
+    ]
+   },
+   {
+    "case": "negative_limit_clamped_to_zero",
+    "expect": "ok",
+    "input": {
+     "limit": {
+      "kind": "int",
+      "value": -3
+     },
+     "offset": {
+      "kind": "int",
+      "value": -1
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     }
+    ],
+    "value": [
+     [],
+     2
+    ]
+   },
+   {
+    "case": "negative_offset_clamped",
+    "expect": "ok",
+    "input": {
+     "limit": {
+      "kind": "int",
+      "value": 1
+     },
+     "offset": {
+      "kind": "int",
+      "value": -1
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "pending"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "pending",
+       "limit": 1,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "tenant_in_other_spelling",
+    "expect": "ok",
+    "input": {
+     "tenant_id": {
+      "kind": "str",
+      "value": "8F7E6D5C-4B3A-4928-8A7B-6C5D4E3F2A19"
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid)",
+      "params": {
+       "status": "pending",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid) ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "pending",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19",
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "limit_text",
+    "expect": "422:limit 必须是整数",
+    "input": {
+     "limit": {
+      "kind": "str",
+      "value": "1"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "limit 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "limit_none",
+    "expect": "422:limit 必须是整数",
+    "input": {
+     "limit": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "limit 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "limit_bool",
+    "expect": "422:limit 必须是整数",
+    "input": {
+     "limit": {
+      "kind": "bool",
+      "value": true
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "limit 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "limit_float",
+    "expect": "422:limit 必须是整数",
+    "input": {
+     "limit": {
+      "kind": "float",
+      "value": 1.0
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "limit 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "offset_text",
+    "expect": "422:offset 必须是整数",
+    "input": {
+     "offset": {
+      "kind": "str",
+      "value": "0"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "offset 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "limit_before_tenant",
+    "expect": "422:limit 必须是整数",
+    "input": {
+     "limit": {
+      "kind": "str",
+      "value": "1"
+     },
+     "tenant_id": {
+      "kind": "str",
+      "value": "nope"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "limit 必须是整数",
+     "details": []
+    }
+   },
+   {
+    "case": "tenant_not_uuid",
+    "expect": "422:tenant_id 必须是 UUID",
+    "input": {
+     "tenant_id": {
+      "kind": "str",
+      "value": "nope"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "tenant_id 必须是 UUID",
+     "details": []
+    }
+   }
+  ],
+  "list_all": [
+   {
+    "case": "no_filter",
+    "expect": "ok",
+    "input": {},
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id",
+      "params": {}
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "by_status",
+    "expect": "ok",
+    "input": {
+     "status": {
+      "kind": "str",
+      "value": "approved"
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status",
+      "params": {
+       "status": "approved"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "approved",
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "by_status_and_tenant",
+    "expect": "ok",
+    "input": {
+     "status": {
+      "kind": "str",
+      "value": "approved"
+     },
+     "tenant_id": {
+      "kind": "str",
+      "value": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19"
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid)",
+      "params": {
+       "status": "approved",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19"
+      }
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.status = :status AND t.tenant_id = CAST(:tenant_id AS uuid) ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "status": "approved",
+       "tenant_id": "8f7e6d5c-4b3a-4928-8a7b-6c5d4e3f2a19",
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "status_none_explicit",
+    "expect": "ok",
+    "input": {
+     "status": {
+      "kind": "none",
+      "value": null
+     }
+    },
+    "script": [
+     {
+      "scalar_one": 2
+     },
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       },
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT count(*) FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id",
+      "params": {}
+     },
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id ORDER BY a.requested_at, a.request_id LIMIT :limit OFFSET :offset",
+      "params": {
+       "limit": 100,
+       "offset": 0
+      }
+     }
+    ],
+    "value": [
+     [
+      {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "side_effect",
+       "injection_signals": [],
+       "status": "pending",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": null,
+       "decided_by": null,
+       "decision_note": null,
+       "task_status": "waiting_human"
+      },
+      {
+       "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+       "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+       "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+       "fencing_token": 7,
+       "action": "pkg.upload",
+       "target": "ohpcd-demo",
+       "reason": "发布新版本",
+       "risk": "destructive",
+       "injection_signals": [
+        "rule.one",
+        "rule.two"
+       ],
+       "status": "approved",
+       "requested_at": "2026-12-04T09:00:00.500000Z",
+       "decided_at": "2026-12-04T09:00:00.250000Z",
+       "decided_by": "bob",
+       "decision_note": "ok",
+       "task_status": "running"
+      }
+     ],
+     2
+    ]
+   },
+   {
+    "case": "unknown_status",
+    "expect": "422:未知的审批状态: done",
+    "input": {
+     "status": {
+      "kind": "str",
+      "value": "done"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "未知的审批状态: done",
+     "details": []
+    }
+   },
+   {
+    "case": "status_is_case_sensitive",
+    "expect": "422:未知的审批状态: Pending",
+    "input": {
+     "status": {
+      "kind": "str",
+      "value": "Pending"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "未知的审批状态: Pending",
+     "details": []
+    }
+   },
+   {
+    "case": "status_empty",
+    "expect": "422:未知的审批状态: ",
+    "input": {
+     "status": {
+      "kind": "str",
+      "value": ""
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "未知的审批状态: ",
+     "details": []
+    }
+   },
+   {
+    "case": "status_int",
+    "expect": "422:未知的审批状态: 5",
+    "input": {
+     "status": {
+      "kind": "int",
+      "value": 5
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "未知的审批状态: 5",
+     "details": []
+    }
+   },
+   {
+    "case": "status_list",
+    "expect": "TypeError",
+    "input": {
+     "status": {
+      "kind": "list",
+      "value": []
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "TypeError",
+     "message": "unhashable type: 'list'"
+    }
+   },
+   {
+    "case": "status_dict",
+    "expect": "TypeError",
+    "input": {
+     "status": {
+      "kind": "dict",
+      "value": {}
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "TypeError",
+     "message": "unhashable type: 'dict'"
+    }
+   }
+  ],
+  "get": [
+   {
+    "case": "found",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+        "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "destructive",
+        "injection_signals": [
+         "rule.one",
+         "rule.two"
+        ],
+        "status": "approved",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 14,
+          "mi": 30,
+          "s": 0,
+          "us": 250000,
+          "offset_minutes": 330
+         }
+        },
+        "decided_by": "bob",
+        "decision_note": "ok",
+        "task_status": "running"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "value": {
+     "request_id": "d4c3b2a1-9695-4876-85a4-b3c2d1e0f9a8",
+     "task_id": "7e3d5b81-2c4f-4a6e-9b0d-3f1e8c5a7b29",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "destructive",
+     "injection_signals": [
+      "rule.one",
+      "rule.two"
+     ],
+     "status": "approved",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": "2026-12-04T09:00:00.250000Z",
+     "decided_by": "bob",
+     "decision_note": "ok",
+     "task_status": "running"
+    }
+   },
+   {
+    "case": "not_found",
+    "expect": "404:approval request not found",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     }
+    },
+    "script": [
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "error": {
+     "class": "NotFound",
+     "code": "not_found",
+     "http_status": 404,
+     "message": "approval request not found: 5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "details": []
+    }
+   },
+   {
+    "case": "request_id_in_other_spelling",
+    "expect": "ok",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "urn:uuid:5C4D3E2F-1A0B-4968-8777-ABCDEF012345"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       {
+        "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+        "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+        "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+        "fencing_token": 7,
+        "action": "pkg.upload",
+        "target": "ohpcd-demo",
+        "reason": "发布新版本",
+        "risk": "side_effect",
+        "injection_signals": [],
+        "status": "pending",
+        "requested_at": {
+         "$dt": {
+          "naive": false,
+          "y": 2026,
+          "mo": 12,
+          "d": 4,
+          "h": 9,
+          "mi": 0,
+          "s": 0,
+          "us": 500000,
+          "offset_minutes": 0
+         }
+        },
+        "decided_at": null,
+        "decided_by": null,
+        "decision_note": null,
+        "task_status": "waiting_human"
+       }
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "SELECT a.request_id, a.task_id, a.worker_id, a.fencing_token, a.action, a.target, a.reason, a.risk, a.injection_signals, a.status, a.requested_at, a.decided_at, a.decided_by, a.decision_note, t.status AS task_status FROM approval_requests a LEFT JOIN tasks t ON t.task_id = a.task_id WHERE a.request_id = :request_id",
+      "params": {
+       "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+      }
+     }
+    ],
+    "value": {
+     "request_id": "5c4d3e2f-1a0b-4968-8777-abcdef012345",
+     "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+     "worker_id": "0b9e7c5a-3d1f-4b3e-8a2c-5d7f9b1e3c65",
+     "fencing_token": 7,
+     "action": "pkg.upload",
+     "target": "ohpcd-demo",
+     "reason": "发布新版本",
+     "risk": "side_effect",
+     "injection_signals": [],
+     "status": "pending",
+     "requested_at": "2026-12-04T09:00:00.500000Z",
+     "decided_at": null,
+     "decided_by": null,
+     "decision_note": null,
+     "task_status": "waiting_human"
+    }
+   },
+   {
+    "case": "request_id_not_uuid",
+    "expect": "422:request_id 必须是 UUID",
+    "input": {
+     "request_id": {
+      "kind": "str",
+      "value": "nope"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "request_id 必须是 UUID",
+     "details": []
+    }
+   },
+   {
+    "case": "request_id_bytes",
+    "expect": "422:request_id 必须是 UUID",
+    "input": {
+     "request_id": {
+      "kind": "bytes",
+      "value": "5c4d3e2f-1a0b-4968-8777-abcdef012345"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "request_id 必须是 UUID",
+     "details": []
+    }
+   }
+  ],
+  "cancel_for_task": [
+   {
+    "case": "two",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     }
+    },
+    "script": [
+     {
+      "rows": [
+       [
+        "9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b"
+       ],
+       [
+        "1b2c3d4e-5f60-4718-9a0b-1c2d3e4f5a6b"
+       ]
+      ]
+     }
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     }
+    ],
+    "value": [
+     "9a8b7c6d-5e4f-4321-8a9b-0c1d2e3f4a5b",
+     "1b2c3d4e-5f60-4718-9a0b-1c2d3e4f5a6b"
+    ]
+   },
+   {
+    "case": "none",
+    "expect": "ok",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34"
+     }
+    },
+    "script": [
+     {}
+    ],
+    "stubs": {},
+    "trace": [
+     {
+      "call": "sql",
+      "text": "UPDATE approval_requests SET status = 'cancelled', decided_at = :at, decided_by = :by, decision_note = :note WHERE task_id = :task_id AND status = 'pending' RETURNING request_id",
+      "params": {
+       "task_id": "2a6c4e10-9f3b-4d7a-8e15-6b2c9d0a1f34",
+       "at": {
+        "$dt": {
+         "naive": false,
+         "y": 2026,
+         "mo": 12,
+         "d": 4,
+         "h": 9,
+         "mi": 30,
+         "s": 15,
+         "us": 123456,
+         "offset_minutes": 0
+        }
+       },
+       "by": "system",
+       "note": "superseded: task left waiting_human before this request was decided"
+      }
+     }
+    ],
+    "value": []
+   },
+   {
+    "case": "task_id_not_uuid",
+    "expect": "422:task_id 必须是 UUID",
+    "input": {
+     "task_id": {
+      "kind": "str",
+      "value": "nope"
+     }
+    },
+    "script": [],
+    "stubs": {},
+    "trace": [],
+    "error": {
+     "class": "Validation",
+     "code": "validation_error",
+     "http_status": 422,
+     "message": "task_id 必须是 UUID",
+     "details": []
+    }
+   }
+  ]
+ },
+ "fixed": {
+  "uuid4": "f0e1d2c3-b4a5-4968-8777-665544332211",
+  "now": {
+   "naive": false,
+   "y": 2026,
+   "mo": 12,
+   "d": 4,
+   "h": 9,
+   "mi": 30,
+   "s": 15,
+   "us": 123456,
+   "offset_minutes": 0
+  }
+ },
+ "counts": {
+  "sql": 15,
+  "flows": {
+   "request": 38,
+   "decide": 29,
+   "list_pending": 15,
+   "list_all": 10,
+   "get": 5,
+   "cancel_for_task": 3
+  }
+ }
+}

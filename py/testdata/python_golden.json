@@ -1,0 +1,611 @@
+{
+ "meta": {
+  "recorded_at": "2026-12-04T15:32:20+0800",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39"
+ },
+ "parse": [
+  {
+   "input": "",
+   "error": "ValueError: could not convert string to float: ''"
+  },
+  {
+   "input": " ",
+   "error": "ValueError: could not convert string to float: ' '"
+  },
+  {
+   "input": "\t\n\u000b\f\r ",
+   "error": "ValueError: could not convert string to float: '\\t\\n\\x0b\\x0c\\r '"
+  },
+  {
+   "input": "\u001c",
+   "error": "ValueError: could not convert string to float: '\\x1c'"
+  },
+  {
+   "input": "\u001c1",
+   "error": "ValueError: could not convert string to float: '\\x1c1'"
+  },
+  {
+   "input": "1\u001c",
+   "error": "ValueError: could not convert string to float: '1\\x1c'"
+  },
+  {
+   "input": "1\u001c\u001c",
+   "error": "ValueError: could not convert string to float: '1\\x1c\\x1c'"
+  },
+  {
+   "input": " 1 ",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "\t1.5\n",
+   "bits": "000000000000f83f",
+   "repr": "1.5"
+  },
+  {
+   "input": "\r\n1\r\n",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1\u000b",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": " 1",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1 ",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "  ",
+   "error": "ValueError: could not convert string to float: '\\xa0\\xa0'"
+  },
+  {
+   "input": "　1.5　",
+   "bits": "000000000000f83f",
+   "repr": "1.5"
+  },
+  {
+   "input": " 1",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1 ",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "0",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "-0",
+   "bits": "0000000000000080",
+   "repr": "-0.0"
+  },
+  {
+   "input": "+0",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "1",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1.",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": ".5",
+   "bits": "000000000000e03f",
+   "repr": "0.5"
+  },
+  {
+   "input": "+.5",
+   "bits": "000000000000e03f",
+   "repr": "0.5"
+  },
+  {
+   "input": "-.5e2",
+   "bits": "00000000000049c0",
+   "repr": "-50.0"
+  },
+  {
+   "input": "1.e5",
+   "bits": "00000000006af840",
+   "repr": "100000.0"
+  },
+  {
+   "input": "1E+3",
+   "bits": "0000000000408f40",
+   "repr": "1000.0"
+  },
+  {
+   "input": "1e-3",
+   "bits": "fca9f1d24d62503f",
+   "repr": "0.001"
+  },
+  {
+   "input": "0001",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "0.1",
+   "bits": "9a9999999999b93f",
+   "repr": "0.1"
+  },
+  {
+   "input": "1e23",
+   "bits": "f64ae1c7022db544",
+   "repr": "1e+23"
+  },
+  {
+   "input": "9007199254740993",
+   "bits": "0000000000004043",
+   "repr": "9007199254740992.0"
+  },
+  {
+   "input": "2.2250738585072011e-308",
+   "bits": "ffffffffffff0f00",
+   "repr": "2.225073858507201e-308"
+  },
+  {
+   "input": "2.2250738585072014e-308",
+   "bits": "0000000000001000",
+   "repr": "2.2250738585072014e-308"
+  },
+  {
+   "input": "1_0",
+   "bits": "0000000000002440",
+   "repr": "10.0"
+  },
+  {
+   "input": "1_000_000.5",
+   "bits": "0000000081842e41",
+   "repr": "1000000.5"
+  },
+  {
+   "input": "1_0.0_1e1_0",
+   "bits": "000000c96c4e3742",
+   "repr": "100100000000.0"
+  },
+  {
+   "input": " 1_0 ",
+   "bits": "0000000000002440",
+   "repr": "10.0"
+  },
+  {
+   "input": "1__0",
+   "error": "ValueError: could not convert string to float: '1__0'"
+  },
+  {
+   "input": "_1",
+   "error": "ValueError: could not convert string to float: '_1'"
+  },
+  {
+   "input": "1_",
+   "error": "ValueError: could not convert string to float: '1_'"
+  },
+  {
+   "input": "1_.0",
+   "error": "ValueError: could not convert string to float: '1_.0'"
+  },
+  {
+   "input": "1._5",
+   "error": "ValueError: could not convert string to float: '1._5'"
+  },
+  {
+   "input": "1e_5",
+   "error": "ValueError: could not convert string to float: '1e_5'"
+  },
+  {
+   "input": "1_e5",
+   "error": "ValueError: could not convert string to float: '1_e5'"
+  },
+  {
+   "input": "+_1",
+   "error": "ValueError: could not convert string to float: '+_1'"
+  },
+  {
+   "input": "1.5_5e1_0",
+   "bits": "000000d8f9de0c42",
+   "repr": "15500000000.0"
+  },
+  {
+   "input": "1_ 0",
+   "error": "ValueError: could not convert string to float: '1_ 0'"
+  },
+  {
+   "input": "1_.e5",
+   "error": "ValueError: could not convert string to float: '1_.e5'"
+  },
+  {
+   "input": "1.5_e5",
+   "error": "ValueError: could not convert string to float: '1.5_e5'"
+  },
+  {
+   "input": "١٢",
+   "bits": "0000000000002840",
+   "repr": "12.0"
+  },
+  {
+   "input": "１２",
+   "bits": "0000000000002840",
+   "repr": "12.0"
+  },
+  {
+   "input": "１_２",
+   "bits": "0000000000002840",
+   "repr": "12.0"
+  },
+  {
+   "input": "١٢.٥",
+   "bits": "0000000000002940",
+   "repr": "12.5"
+  },
+  {
+   "input": "1٫5",
+   "error": "ValueError: could not convert string to float: '1٫5'"
+  },
+  {
+   "input": "১২",
+   "bits": "0000000000002840",
+   "repr": "12.0"
+  },
+  {
+   "input": "1x",
+   "error": "ValueError: could not convert string to float: '1x'"
+  },
+  {
+   "input": "abc",
+   "error": "ValueError: could not convert string to float: 'abc'"
+  },
+  {
+   "input": "1abc",
+   "error": "ValueError: could not convert string to float: '1abc'"
+  },
+  {
+   "input": "abc1",
+   "error": "ValueError: could not convert string to float: 'abc1'"
+  },
+  {
+   "input": "1.2.3",
+   "error": "ValueError: could not convert string to float: '1.2.3'"
+  },
+  {
+   "input": "0x10",
+   "error": "ValueError: could not convert string to float: '0x10'"
+  },
+  {
+   "input": "0x1p3",
+   "error": "ValueError: could not convert string to float: '0x1p3'"
+  },
+  {
+   "input": "1e",
+   "error": "ValueError: could not convert string to float: '1e'"
+  },
+  {
+   "input": "1e+",
+   "error": "ValueError: could not convert string to float: '1e+'"
+  },
+  {
+   "input": "1e-",
+   "error": "ValueError: could not convert string to float: '1e-'"
+  },
+  {
+   "input": "1e5.5",
+   "error": "ValueError: could not convert string to float: '1e5.5'"
+  },
+  {
+   "input": "e5",
+   "error": "ValueError: could not convert string to float: 'e5'"
+  },
+  {
+   "input": "+",
+   "error": "ValueError: could not convert string to float: '+'"
+  },
+  {
+   "input": "-",
+   "error": "ValueError: could not convert string to float: '-'"
+  },
+  {
+   "input": ".",
+   "error": "ValueError: could not convert string to float: '.'"
+  },
+  {
+   "input": "..",
+   "error": "ValueError: could not convert string to float: '..'"
+  },
+  {
+   "input": ".e5",
+   "error": "ValueError: could not convert string to float: '.e5'"
+  },
+  {
+   "input": "1 0",
+   "error": "ValueError: could not convert string to float: '1 0'"
+  },
+  {
+   "input": "1中",
+   "error": "ValueError: could not convert string to float: '1中'"
+  },
+  {
+   "input": "中1",
+   "error": "ValueError: could not convert string to float: '中1'"
+  },
+  {
+   "input": "12,5",
+   "error": "ValueError: could not convert string to float: '12,5'"
+  },
+  {
+   "input": "1d5",
+   "error": "ValueError: could not convert string to float: '1d5'"
+  },
+  {
+   "input": "1,000",
+   "error": "ValueError: could not convert string to float: '1,000'"
+  },
+  {
+   "input": "1e5e5",
+   "error": "ValueError: could not convert string to float: '1e5e5'"
+  },
+  {
+   "input": "1\u00002",
+   "error": "ValueError: could not convert string to float: '1\\x002'"
+  },
+  {
+   "input": "1\u0000",
+   "error": "ValueError: could not convert string to float: '1\\x00'"
+  },
+  {
+   "input": "\u0000",
+   "error": "ValueError: could not convert string to float: '\\x00'"
+  },
+  {
+   "input": "1_\u0000",
+   "error": "ValueError: could not convert string to float: '1_\\x00'"
+  },
+  {
+   "input": "\u00001",
+   "error": "ValueError: could not convert string to float: '\\x001'"
+  },
+  {
+   "input": "inf",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "Inf",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "INF",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "infinity",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "Infinity",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "INFINITY",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "+inf",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "-inf",
+   "bits": "000000000000f0ff",
+   "repr": "-inf"
+  },
+  {
+   "input": "-Infinity",
+   "bits": "000000000000f0ff",
+   "repr": "-inf"
+  },
+  {
+   "input": "infin",
+   "error": "ValueError: could not convert string to float: 'infin'"
+  },
+  {
+   "input": "infi",
+   "error": "ValueError: could not convert string to float: 'infi'"
+  },
+  {
+   "input": "infnity",
+   "error": "ValueError: could not convert string to float: 'infnity'"
+  },
+  {
+   "input": "nan",
+   "bits": "000000000000f87f",
+   "repr": "nan"
+  },
+  {
+   "input": "NaN",
+   "bits": "000000000000f87f",
+   "repr": "nan"
+  },
+  {
+   "input": "-nan",
+   "bits": "000000000000f8ff",
+   "repr": "nan"
+  },
+  {
+   "input": "+nan",
+   "bits": "000000000000f87f",
+   "repr": "nan"
+  },
+  {
+   "input": "nan(123)",
+   "error": "ValueError: could not convert string to float: 'nan(123)'"
+  },
+  {
+   "input": "inf_",
+   "error": "ValueError: could not convert string to float: 'inf_'"
+  },
+  {
+   "input": "in_f",
+   "error": "ValueError: could not convert string to float: 'in_f'"
+  },
+  {
+   "input": "na_n",
+   "error": "ValueError: could not convert string to float: 'na_n'"
+  },
+  {
+   "input": "1_inf",
+   "error": "ValueError: could not convert string to float: '1_inf'"
+  },
+  {
+   "input": "infinity_",
+   "error": "ValueError: could not convert string to float: 'infinity_'"
+  },
+  {
+   "input": "1e308",
+   "bits": "a0c8eb85f3cce17f",
+   "repr": "1e+308"
+  },
+  {
+   "input": "1.7976931348623157e308",
+   "bits": "ffffffffffffef7f",
+   "repr": "1.7976931348623157e+308"
+  },
+  {
+   "input": "1.7976931348623158e308",
+   "bits": "ffffffffffffef7f",
+   "repr": "1.7976931348623157e+308"
+  },
+  {
+   "input": "1e309",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "1e400",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "-1e400",
+   "bits": "000000000000f0ff",
+   "repr": "-inf"
+  },
+  {
+   "input": "1e-400",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "-1e-400",
+   "bits": "0000000000000080",
+   "repr": "-0.0"
+  },
+  {
+   "input": "5e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "4.9e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "3e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "2.5e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "2.4703282292062328e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "2.4703282292062327e-324",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "2e-324",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "7.401486830834376e-324",
+   "bits": "0100000000000000",
+   "repr": "5e-324"
+  },
+  {
+   "input": "7.5e-324",
+   "bits": "0200000000000000",
+   "repr": "1e-323"
+  },
+  {
+   "input": "9.8813129168249309e-324",
+   "bits": "0200000000000000",
+   "repr": "1e-323"
+  },
+  {
+   "input": "0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+   "bits": "0000000000000000",
+   "repr": "0.0"
+  },
+  {
+   "input": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "1.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "0.999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   "bits": "000000000000f03f",
+   "repr": "1.0"
+  },
+  {
+   "input": "1.999999999999999999999999999999e308",
+   "bits": "000000000000f07f",
+   "repr": "inf"
+  },
+  {
+   "input": "1111111111111111111111111e-330",
+   "bits": "6868763dccf76800",
+   "repr": "1.1111111111111111e-306"
+  }
+ ]
+}

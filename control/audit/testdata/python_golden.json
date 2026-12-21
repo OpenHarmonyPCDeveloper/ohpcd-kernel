@@ -1,0 +1,735 @@
+{
+ "meta": {
+  "recorded_at": "2026-12-08T18:17:50+0800",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "source": {
+   "root": "/tmp/ohpcd-g62/gosync1208_src/ohpcd-control",
+   "git": null,
+   "dirty": null,
+   "files": {
+    "audit/events.py": "51c931e42b738f576fead17ea1855f3ad96e1017c5b81ccaf52d597ee823b21e",
+    "audit/service.py": "702a0bbc9eb293a4a996dfe38b8deffe3221f47c5436ab18dde79b6a9f08eb1c",
+    "audit/hashing.py": "2b3ba5dbfce3c8837ff0fac074efef15b5104cc34847ef19c7c262844aa19b72",
+    "domain/merkle.py": "faca3319013dcb7450b6dbe9a1243a93dd7efcaa036a82d3a7e06e47fc5c7407"
+   }
+  }
+ },
+ "events": [
+  "task.created",
+  "task.claimed",
+  "task.started",
+  "task.progress",
+  "task.checkpoint",
+  "task.result_reported",
+  "task.verifying",
+  "task.completed",
+  "task.failed",
+  "task.requeued",
+  "task.lease_expired",
+  "task.dead_letter",
+  "task.cancelled",
+  "task.cancel_requested",
+  "task.waiting_human",
+  "task.approved",
+  "task.rejected",
+  "task.source_fetched",
+  "worker.registered",
+  "worker.heartbeat_lost",
+  "worker.token_renewed",
+  "worker.revoked",
+  "worker_group.created",
+  "worker_group.updated",
+  "worker_group.deleted",
+  "worker_group.repositories_updated",
+  "worker_group.moved",
+  "credential.issued",
+  "credential.used",
+  "credential.revoked",
+  "credential.revoked_worker",
+  "credential.missing",
+  "credential.stored",
+  "ticket.created",
+  "approval.requested",
+  "approval.granted",
+  "approval.rejected",
+  "injection.blocked",
+  "budget.warning",
+  "budget.exceeded",
+  "verification.passed",
+  "verification.failed",
+  "repository.registered",
+  "repository.access_requested",
+  "repository.access_granted",
+  "repository.access_rejected",
+  "repository.access_cancelled",
+  "repository.settings_updated",
+  "repository.renewed",
+  "repository.suspended",
+  "repository.resumed",
+  "repository.webhook_key_created",
+  "repository.webhook_key_revoked",
+  "repository.secret_stored",
+  "repository.secret_deleted",
+  "repository.variable_stored",
+  "repository.variable_deleted",
+  "environment.created",
+  "environment.updated",
+  "environment.deleted",
+  "environment.secret_stored",
+  "environment.secret_deleted",
+  "environment.variable_stored",
+  "environment.variable_deleted",
+  "workflow.disabled",
+  "workflow.enabled",
+  "run.created",
+  "run.approved",
+  "run.cancelled",
+  "run.completed",
+  "run.attempt_started",
+  "run.deployment_reviewed",
+  "run.deployment_bypassed",
+  "run.job_completed",
+  "run.job_skipped",
+  "anchor.created"
+ ],
+ "system_chain_id": "system",
+ "chain_kinds": [
+  "run",
+  "system",
+  "task",
+  "worker"
+ ],
+ "sensitive_keys": [
+  "accesstoken",
+  "apikey",
+  "apitoken",
+  "authorization",
+  "authtoken",
+  "bearer",
+  "bearertoken",
+  "ciphertext",
+  "clientsecret",
+  "cookie",
+  "credential",
+  "credentials",
+  "encryptionkey",
+  "idtoken",
+  "jwtsecret",
+  "jwttoken",
+  "masterkey",
+  "passphrase",
+  "passwd",
+  "password",
+  "plaintext",
+  "privatekey",
+  "privatekeypem",
+  "prompt",
+  "prompttext",
+  "pwd",
+  "refreshtoken",
+  "scopedtoken",
+  "secret",
+  "secretkey",
+  "sessiontoken",
+  "setcookie",
+  "signingkey",
+  "ticketsecret",
+  "token",
+  "workertoken"
+ ],
+ "normalize": [
+  {
+   "key": "API_Key",
+   "normalized": "apikey"
+  },
+  {
+   "key": "api-key",
+   "normalized": "apikey"
+  },
+  {
+   "key": " worker_token ",
+   "normalized": "workertoken"
+  },
+  {
+   "key": "Private-Key",
+   "normalized": "privatekey"
+  },
+  {
+   "key": "promptText",
+   "normalized": "prompttext"
+  },
+  {
+   "key": "AUTHORIZATION",
+   "normalized": "authorization"
+  },
+  {
+   "key": "a-b_c d",
+   "normalized": "abcd"
+  },
+  {
+   "key": "tok\u001en",
+   "normalized": "tokn"
+  },
+  {
+   "key": "　token　",
+   "normalized": "token"
+  },
+  {
+   "key": "secret‑key",
+   "normalized": "secret‑key"
+  },
+  {
+   "key": "a­pi­key",
+   "normalized": "a­pi­key"
+  },
+  {
+   "key": "token​count",
+   "normalized": "token​count"
+  }
+ ],
+ "payloads": [
+  {
+   "name": "empty",
+   "payload_json": "{}",
+   "canonical": "{}"
+  },
+  {
+   "name": "null",
+   "payload_json": null,
+   "canonical": "{}"
+  },
+  {
+   "name": "simple",
+   "payload_json": "{\"b\": 1, \"a\": \"x\", \"z\": null, \"t\": true, \"f\": false}",
+   "canonical": "{\"a\":\"x\",\"b\":1,\"f\":false,\"t\":true,\"z\":null}"
+  },
+  {
+   "name": "nested",
+   "payload_json": "{\"a\": {\"list\": [1, \"two\", {\"deep\": [null, false]}]}, \"n\": -5, \"e\": [], \"o\": {}}",
+   "canonical": "{\"a\":{\"list\":[1,\"two\",{\"deep\":[null,false]}]},\"e\":[],\"n\":-5,\"o\":{}}"
+  },
+  {
+   "name": "unicode",
+   "payload_json": "{\"说明\": \"中文 😀 é\", \"emoji_key_😀\": 1, \"combining\": \"é\"}",
+   "canonical": "{\"combining\":\"é\",\"emoji_key_😀\":1,\"说明\":\"中文 😀 é\"}"
+  },
+  {
+   "name": "int_big",
+   "payload_json": "{\"n\": 1000000000000000000000000000000000000000000000000000000000}",
+   "canonical": "{\"n\":1000000000000000000000000000000000000000000000000000000000}"
+  },
+  {
+   "name": "int_zero",
+   "payload_json": "{\"n\": -0, \"m\": 0, \"p\": 7}",
+   "canonical": "{\"m\":0,\"n\":0,\"p\":7}"
+  },
+  {
+   "name": "float_ok",
+   "payload_json": "{\"x\": 0.1, \"y\": -2.5e-3, \"z\": 1e15, \"w\": 9999999999999998.0, \"v\": 1.0, \"u\": 1E2}",
+   "canonical": "{\"u\":100.0,\"v\":1.0,\"w\":9999999999999998.0,\"x\":0.1,\"y\":-0.0025,\"z\":1000000000000000.0}"
+  },
+  {
+   "name": "float_1e16",
+   "payload_json": "{\"x\": 1e16}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 浮点数 1e+16 的绝对值 ≥ 1e16，JSONB 读回会变成整数，摘要将对不上",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_just_under",
+   "payload_json": "{\"x\": 9999999999999999.0}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 浮点数 1e+16 的绝对值 ≥ 1e16，JSONB 读回会变成整数，摘要将对不上",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_huge",
+   "payload_json": "{\"x\": 1.5e300}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 浮点数 1.5e+300 的绝对值 ≥ 1e16，JSONB 读回会变成整数，摘要将对不上",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_neg_exp",
+   "payload_json": "{\"x\": -1e-7}",
+   "canonical": "{\"x\":-1e-07}"
+  },
+  {
+   "name": "float_neg_zero",
+   "payload_json": "{\"x\": -0.0}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: -0.0 入库读回是 0.0，摘要将对不上",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_neg_zero_exp",
+   "payload_json": "{\"x\": -0.0e0}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: -0.0 入库读回是 0.0，摘要将对不上",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_nan",
+   "payload_json": "{\"x\": NaN}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 非有限浮点数 nan 不能入链",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_infinity",
+   "payload_json": "{\"x\": Infinity}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 非有限浮点数 inf 不能入链",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_neg_infinity",
+   "payload_json": "{\"x\": -Infinity}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 非有限浮点数 -inf 不能入链",
+    "details": {}
+   }
+  },
+  {
+   "name": "float_overflow_to_inf",
+   "payload_json": "{\"x\": 1e400}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.x: 非有限浮点数 inf 不能入链",
+    "details": {}
+   }
+  },
+  {
+   "name": "empty_key",
+   "payload_json": "{\"\": {\"\": 1}}",
+   "canonical": "{\"\":{\"\":1}}"
+  },
+  {
+   "name": "top_level_list",
+   "payload_json": "[1, 2]",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 必须是 JSON 对象，得到 list",
+    "details": {}
+   }
+  },
+  {
+   "name": "top_level_string",
+   "payload_json": "\"str\"",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 必须是 JSON 对象，得到 str",
+    "details": {}
+   }
+  },
+  {
+   "name": "top_level_int",
+   "payload_json": "42",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 必须是 JSON 对象，得到 int",
+    "details": {}
+   }
+  },
+  {
+   "name": "top_level_float",
+   "payload_json": "1.5",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 必须是 JSON 对象，得到 float",
+    "details": {}
+   }
+  },
+  {
+   "name": "top_level_true",
+   "payload_json": "true",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 必须是 JSON 对象，得到 bool",
+    "details": {}
+   }
+  },
+  {
+   "name": "top_level_null_text",
+   "payload_json": "null",
+   "canonical": "{}"
+  },
+  {
+   "name": "escape_heavy",
+   "payload_json": "{\"s\": \"quote \\\" backslash \\\\ newline \\n tab \\t slash / <> \\u2028 \\u2029 \\u007f \\b \\f \\r\", \"ctrl\": \"\\u0001\\u001f\"}",
+   "canonical": "{\"ctrl\":\"\\u0001\\u001f\",\"s\":\"quote \\\" backslash \\\\ newline \\n tab \\t slash / <>      \\b \\f \\r\"}"
+  },
+  {
+   "name": "nul_in_string",
+   "payload_json": "{\"a\": \"x\\u0000y\"}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "$.a: 字符串含 NUL 字符，JSONB 不接受",
+    "details": {}
+   }
+  },
+  {
+   "name": "sensitive_token",
+   "payload_json": "{\"token\": \"x\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.token",
+    "details": {
+     "key_path": "$.token"
+    }
+   }
+  },
+  {
+   "name": "sensitive_nested",
+   "payload_json": "{\"a\": {\"list\": [{\"Token\": \"x\"}]}}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.a.list[0].Token",
+    "details": {
+     "key_path": "$.a.list[0].Token"
+    }
+   }
+  },
+  {
+   "name": "sensitive_api_key",
+   "payload_json": "{\"API_Key\": \"x\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.API_Key",
+    "details": {
+     "key_path": "$.API_Key"
+    }
+   }
+  },
+  {
+   "name": "sensitive_worker_token",
+   "payload_json": "{\"worker_token\": \"x\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.worker_token",
+    "details": {
+     "key_path": "$.worker_token"
+    }
+   }
+  },
+  {
+   "name": "sensitive_private_key_pem",
+   "payload_json": "{\"private_key_pem\": \"x\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.private_key_pem",
+    "details": {
+     "key_path": "$.private_key_pem"
+    }
+   }
+  },
+  {
+   "name": "sensitive_credentials",
+   "payload_json": "{\"credentials\": {\"a\": 1}}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.credentials",
+    "details": {
+     "key_path": "$.credentials"
+    }
+   }
+  },
+  {
+   "name": "sensitive_empty_value",
+   "payload_json": "{\"secret\": \"\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.secret",
+    "details": {
+     "key_path": "$.secret"
+    }
+   }
+  },
+  {
+   "name": "sensitive_value_is_list",
+   "payload_json": "{\"password\": [1, 2]}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.password",
+    "details": {
+     "key_path": "$.password"
+    }
+   }
+  },
+  {
+   "name": "lookalikes_pass",
+   "payload_json": "{\"fencing_token\": 1, \"token_in\": 2, \"token_out\": 3, \"tokens\": 4, \"secretary\": 5, \"prompting\": 6, \"token_count\": 7, \"hints\": {\"Bearer-Token-Count\": 1}}",
+   "canonical": "{\"fencing_token\":1,\"hints\":{\"Bearer-Token-Count\":1},\"prompting\":6,\"secretary\":5,\"token_count\":7,\"token_in\":2,\"token_out\":3,\"tokens\":4}"
+  },
+  {
+   "name": "word_token_in_string_value",
+   "payload_json": "{\"l\": [1, \"token\"], \"note\": \"the password is elsewhere\"}",
+   "canonical": "{\"l\":[1,\"token\"],\"note\":\"the password is elsewhere\"}"
+  },
+  {
+   "name": "two_sensitive_first_in_order",
+   "payload_json": "{\"b_secret\": 1, \"a_password\": 2}",
+   "canonical": "{\"a_password\":2,\"b_secret\":1}"
+  },
+  {
+   "name": "sensitive_deep_first",
+   "payload_json": "{\"a\": {\"x\": 1}, \"b\": [{\"c\": [{\"d\": \"ok\"}], \"api-key\": 3}]}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.b[0].api-key",
+    "details": {
+     "key_path": "$.b[0].api-key"
+    }
+   }
+  },
+  {
+   "name": "sensitive_key_unicode_space",
+   "payload_json": "{\"token\\u00a0\": 1}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.token ",
+    "details": {
+     "key_path": "$.token "
+    }
+   }
+  },
+  {
+   "name": "lone_surrogate_value",
+   "payload_json": "{\"a\": \"\\ud800\"}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 无法序列化为规范 JSON: 'utf-8' codec can't encode character '\\ud800' in position 6: surrogates not allowed",
+    "details": {}
+   }
+  },
+  {
+   "name": "lone_surrogate_key",
+   "payload_json": "{\"\\udfff\": 1}",
+   "error": {
+    "class": "AuditPayloadInvalidError",
+    "code": "audit_invalid_payload",
+    "http_status": 422,
+    "message": "payload 无法序列化为规范 JSON: 'utf-8' codec can't encode character '\\udfff' in position 2: surrogates not allowed",
+    "details": {}
+   }
+  },
+  {
+   "name": "lone_surrogate_in_sensitive",
+   "payload_json": "{\"token\": \"\\ud800\"}",
+   "error": {
+    "class": "AuditPayloadError",
+    "code": "audit_sensitive_payload",
+    "http_status": 422,
+    "message": "敏感键不得入审计链: $.token",
+    "details": {
+     "key_path": "$.token"
+    }
+   }
+  },
+  {
+   "name": "astral_pair",
+   "payload_json": "{\"a\": \"\\ud83d\\ude00\"}",
+   "canonical": "{\"a\":\"😀\"}"
+  }
+ ],
+ "system_actors": [
+  {
+   "actor": null,
+   "sql_actor": "system"
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": "ingress"
+   },
+   "sql_actor": "ingress"
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": " ingress "
+   },
+   "sql_actor": " ingress "
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": "x "
+   },
+   "sql_actor": "x "
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": "\u001cx"
+   },
+   "sql_actor": "\u001cx"
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": ""
+   },
+   "sql_actor": ""
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": ""
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": " "
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": " "
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": "　"
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "str",
+    "value": "\u001c"
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "none",
+    "value": null
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  },
+  {
+   "actor": {
+    "kind": "int",
+    "value": 123
+   },
+   "error": {
+    "class": "AuditError",
+    "code": "audit_invalid_actor",
+    "http_status": 422,
+    "message": "actor must be a non-empty string",
+    "details": {}
+   }
+  }
+ ]
+}

@@ -1,0 +1,345 @@
+{
+ "meta": {
+  "recorded_at": "2026-12-07T01:10:07+0800",
+  "python": "3.12.3",
+  "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+  "source": {
+   "root": "/opt/ohpcd-control",
+   "git": null,
+   "dirty": null,
+   "files": {
+    "domain/refs.py": "4317d1cd103eb6be765b33b46b0944959cf8d66667b4b6aa3a801183d5da644f"
+   }
+  }
+ },
+ "rows": [
+  {
+   "ref": "main",
+   "problem": null
+  },
+  {
+   "ref": "develop",
+   "problem": null
+  },
+  {
+   "ref": "feature/x",
+   "problem": null
+  },
+  {
+   "ref": "release-1.2",
+   "problem": null
+  },
+  {
+   "ref": "v1.0.0",
+   "problem": null
+  },
+  {
+   "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "problem": null
+  },
+  {
+   "ref": "中文",
+   "problem": null
+  },
+  {
+   "ref": "中文分支/x",
+   "problem": null
+  },
+  {
+   "ref": "a.b-c_d",
+   "problem": null
+  },
+  {
+   "ref": "refs/heads/main",
+   "problem": null
+  },
+  {
+   "ref": "HEAD",
+   "problem": null
+  },
+  {
+   "ref": "a@b",
+   "problem": null
+  },
+  {
+   "ref": "{a}",
+   "problem": null
+  },
+  {
+   "ref": "a.b",
+   "problem": null
+  },
+  {
+   "ref": "a%20b",
+   "problem": null
+  },
+  {
+   "ref": "a+b",
+   "problem": null
+  },
+  {
+   "ref": "a'b",
+   "problem": null
+  },
+  {
+   "ref": "a\"b",
+   "problem": null
+  },
+  {
+   "ref": "a,b",
+   "problem": null
+  },
+  {
+   "ref": "a;b",
+   "problem": null
+  },
+  {
+   "ref": "a=b",
+   "problem": null
+  },
+  {
+   "ref": "a!b",
+   "problem": null
+  },
+  {
+   "ref": "a$b",
+   "problem": null
+  },
+  {
+   "ref": "a&b",
+   "problem": null
+  },
+  {
+   "ref": "a(b)",
+   "problem": null
+  },
+  {
+   "ref": "a|b",
+   "problem": null
+  },
+  {
+   "ref": "a<b>",
+   "problem": null
+  },
+  {
+   "ref": "​b",
+   "problem": null
+  },
+  {
+   "ref": "a​b",
+   "problem": null
+  },
+  {
+   "ref": "a😀b",
+   "problem": null
+  },
+  {
+   "ref": "@",
+   "problem": null
+  },
+  {
+   "ref": "@}",
+   "problem": null
+  },
+  {
+   "ref": "a.@b",
+   "problem": null
+  },
+  {
+   "ref": ".a",
+   "problem": null
+  },
+  {
+   "ref": "a.",
+   "problem": null
+  },
+  {
+   "ref": "a//b",
+   "problem": null
+  },
+  {
+   "ref": "a/b/",
+   "problem": null
+  },
+  {
+   "ref": "//",
+   "problem": null
+  },
+  {
+   "ref": "a//",
+   "problem": null
+  },
+  {
+   "ref": "07",
+   "problem": null
+  },
+  {
+   "ref": "0000000000000000000000000000000000000000",
+   "problem": null
+  },
+  {
+   "ref": "9999999999999999999999999999999999999999999999999999999999999999",
+   "problem": null
+  },
+  {
+   "ref": "",
+   "problem": "不能为空"
+  },
+  {
+   "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "problem": "过长（> 200 字符）"
+  },
+  {
+   "ref": "中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中",
+   "problem": "过长（> 200 字符）"
+  },
+  {
+   "ref": "-",
+   "problem": "不能以 - 开头"
+  },
+  {
+   "ref": "-a",
+   "problem": "不能以 - 开头"
+  },
+  {
+   "ref": "-main/x",
+   "problem": "不能以 - 开头"
+  },
+  {
+   "ref": "- a",
+   "problem": "不能以 - 开头"
+  },
+  {
+   "ref": "a..b",
+   "problem": "不能含 .. 或 @{"
+  },
+  {
+   "ref": "..",
+   "problem": "不能含 .. 或 @{"
+  },
+  {
+   "ref": "a@{b",
+   "problem": "不能含 .. 或 @{"
+  },
+  {
+   "ref": "a b..c",
+   "problem": "不能含 .. 或 @{"
+  },
+  {
+   "ref": "a\u0000b..c",
+   "problem": "不能含 .. 或 @{"
+  },
+  {
+   "ref": "a b",
+   "problem": "含不允许的字符 ' '"
+  },
+  {
+   "ref": "a\tb",
+   "problem": "含不允许的字符 '\\t'"
+  },
+  {
+   "ref": "a\nb",
+   "problem": "含不允许的字符 '\\n'"
+  },
+  {
+   "ref": "a\rb",
+   "problem": "含不允许的字符 '\\r'"
+  },
+  {
+   "ref": "a\u000bb",
+   "problem": "含不允许的字符 '\\x0b'"
+  },
+  {
+   "ref": "a\fb",
+   "problem": "含不允许的字符 '\\x0c'"
+  },
+  {
+   "ref": "a\u001cb",
+   "problem": "含不允许的字符 '\\x1c'"
+  },
+  {
+   "ref": "a\u001fb",
+   "problem": "含不允许的字符 '\\x1f'"
+  },
+  {
+   "ref": "ab",
+   "problem": "含不允许的字符 '\\x85'"
+  },
+  {
+   "ref": "a b",
+   "problem": "含不允许的字符 '\\xa0'"
+  },
+  {
+   "ref": "a　b",
+   "problem": "含不允许的字符 '\\u3000'"
+  },
+  {
+   "ref": "\u0000",
+   "problem": "含不允许的字符 '\\x00'"
+  },
+  {
+   "ref": "a\u0000b",
+   "problem": "含不允许的字符 '\\x00'"
+  },
+  {
+   "ref": "ab",
+   "problem": "含不允许的字符 '\\x7f'"
+  },
+  {
+   "ref": "a\\b",
+   "problem": "含不允许的字符 '\\\\'"
+  },
+  {
+   "ref": "a~b",
+   "problem": "含不允许的字符 '~'"
+  },
+  {
+   "ref": "a^b",
+   "problem": "含不允许的字符 '^'"
+  },
+  {
+   "ref": "a:b",
+   "problem": "含不允许的字符 ':'"
+  },
+  {
+   "ref": "a?b",
+   "problem": "含不允许的字符 '?'"
+  },
+  {
+   "ref": "a*b",
+   "problem": "含不允许的字符 '*'"
+  },
+  {
+   "ref": "a[b",
+   "problem": "含不允许的字符 '['"
+  },
+  {
+   "ref": "a\u0000b",
+   "problem": "含不允许的字符 '\\x7f'"
+  },
+  {
+   "ref": {
+    "kind": "str_wtf",
+    "value": [
+     97,
+     55296,
+     98
+    ]
+   },
+   "problem": "不是合法的 Unicode 文本"
+  },
+  {
+   "ref": {
+    "kind": "str_wtf",
+    "value": [
+     55296
+    ]
+   },
+   "problem": "不是合法的 Unicode 文本"
+  }
+ ],
+ "counts": {
+  "ok": 42,
+  "bad": 36
+ }
+}

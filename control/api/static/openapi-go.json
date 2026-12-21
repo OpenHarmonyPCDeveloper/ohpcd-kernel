@@ -1,0 +1,3357 @@
+{
+  "components": {
+    "schemas": {
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "失败信封。错误码决定 HTTP 状态码：401 auth_required、403 forbidden、404 not_found、409 conflict、410 artifact_expired、422 validation_error、429 stream_limit、503 storage_error。",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "data": {
+            "type": "null"
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "ok",
+          "data",
+          "error"
+        ]
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "description": "错误的详情。Go 版独有的个别错误会在 fencing_token 之后另带附加信息（例如 artifact_expired 带 task_id）。",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "错误码，见各个应答的说明。"
+          },
+          "message": {
+            "type": "string",
+            "description": "给人看的说明。"
+          },
+          "fencing_token": {
+            "type": "integer",
+            "description": "栅栏代数；与租约无关的错误是 0。"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "fencing_token"
+        ]
+      },
+      "TaskCredential": {
+        "type": "object",
+        "description": "任务级凭据（Runner 协议 1.3，Go 版独有）：只对这一个任务有效，任务级接口用它代替工位令牌。真正决定它能不能用的是任务此刻是否仍在这台工位手上，到期时间只是兜底。",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "任务级凭据的明文。只在下发它的那一次应答里出现，库里只存摘要。"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "到期时间（RFC 3339）。"
+          }
+        },
+        "required": [
+          "token",
+          "expires_at"
+        ]
+      },
+      "ClaimSource": {
+        "type": "object",
+        "description": "认领应答里的 source（Runner 协议 1.2，Go 版独有）：这条任务可以让工位自己直接向托管平台取源码。条件不满足时认领应答里没有 source，工位照旧经控制面转发取源码。",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "description": "托管平台的种类。"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "archive",
+              "git"
+            ],
+            "description": "怎么取：下载源码包，或者 git 克隆。"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "公开仓库的地址；非公开仓库没有这个键。"
+          },
+          "fallback": {
+            "type": "string",
+            "enum": [
+              "relay"
+            ],
+            "description": "直连失败后的退路：改经控制面转发。"
+          }
+        },
+        "required": [
+          "mode",
+          "provider",
+          "method",
+          "fallback"
+        ]
+      },
+      "ResultSource": {
+        "type": "object",
+        "description": "上报结果时随结果一起记进审计的 source（Runner 协议 1.2，Go 版独有）：源码实际上是怎么取的。mode、method、fallback 必须给；其余按实际情况。",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "relay"
+            ],
+            "description": "源码实际上是怎么取的。"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "archive",
+              "git",
+              "control"
+            ]
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "直连失败后是不是退回了转发。"
+          },
+          "archive_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "下载的源码包的 SHA-256。"
+          },
+          "archive_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "下载的源码包的字节数。"
+          },
+          "error": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "直连失败时的原因。"
+          }
+        },
+        "required": [
+          "mode",
+          "method",
+          "fallback"
+        ]
+      },
+      "WorkerRegisterBody": {
+        "properties": {
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runner 协议版本（\"1.0\"、\"1.1\"、\"1.2\"、\"1.3\"）；不给按 1.0。Go 版独有：从校验之前的请求体里取。"
+          }
+        }
+      },
+      "ResultBody": {
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ResultSource"
+          }
+        }
+      },
+      "WorkerGroupBody": {
+        "properties": {
+          "source_direct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "这个组里的工位能不能直接向托管平台取源码（Runner 协议 1.2）。不给或给 null：建组按关。不是布尔值是 422。"
+          }
+        }
+      },
+      "WorkerGroupUpdateBody": {
+        "properties": {
+          "source_direct": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "这个组里的工位能不能直接向托管平台取源码（Runner 协议 1.2）。不给或给 null：保持不变。不是布尔值是 422。"
+          }
+        }
+      },
+      "JoinTicketBody": {
+        "properties": {
+          "hostname": {
+            "type": "string",
+            "description": "这张票据只能用来登记这个主机名；不给就是不限定。给了但不是字符串是 422。"
+          }
+        }
+      },
+      "RepoMemberBody": {
+        "type": "object",
+        "description": "POST /v1/repo-access/{repo_id}/members 的请求体：加一个成员。",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "成员的用户名。去掉首尾空白后 1–64 个字符、不含空白；不分大小写。"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "maintainer",
+              "reader"
+            ],
+            "description": "角色。负责人（owner）拥有全部权限；维护者（maintainer）能看、能操作、能管密钥；只读者（reader）只能看。"
+          }
+        },
+        "required": [
+          "username",
+          "role"
+        ]
+      },
+      "RepoMemberRoleBody": {
+        "type": "object",
+        "description": "PATCH /v1/repo-access/{repo_id}/members/{username} 的请求体：改一个成员的角色。",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "maintainer",
+              "reader"
+            ],
+            "description": "新的角色。"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "RepoVisibilityBody": {
+        "type": "object",
+        "description": "PUT /v1/repo-access/{repo_id}/visibility 的请求体：要不要把这个仓库对外展示。",
+        "properties": {
+          "public_listing": {
+            "type": "boolean",
+            "description": "true = 匿名访客能在 /v1/public 下看到这个仓库、它的构建、作业与日志。设成 true 的前提是仓库在托管平台上是公开的，否则 409 repository_not_public。"
+          }
+        },
+        "required": [
+          "public_listing"
+        ]
+      },
+      "RepoJoinTicketBody": {
+        "type": "object",
+        "description": "POST /v1/repo-access/{repo_id}/join-tickets 的请求体：负责人为自己的仓库签发一张一次性登记票据。两项都可以不给。",
+        "properties": {
+          "worker_group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36,
+                "minLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "限定用这张票据登记的工位的主机名；不给就不限。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RepoMinIsolationLevelBody": {
+        "type": "object",
+        "description": "PUT /v1/repo-access/{repo_id}/min-isolation-level 的请求体：仓库的最低隔离级别。",
+        "properties": {
+          "min_isolation_level": {
+            "type": "string",
+            "enum": [
+              "strong",
+              "workspace",
+              "degraded"
+            ],
+            "description": "新的最低隔离级别。降到 strong 以下时，这个仓库要先有一台能接降级任务的工位（负责人自己登记的，或者平台运营的公共机器），否则 409 no_delegated_worker。"
+          }
+        },
+        "required": [
+          "min_isolation_level"
+        ]
+      },
+        "RepoForgeTokenBody": {
+          "type": "object",
+          "description": "PUT /v1/repo-access/{repo_id}/forge-token 与 PUT /v1/repo-access-requests/{request_id}/forge-token 的请求体：这个仓库在托管平台上的访问令牌。",
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "访问令牌本身。去掉首尾空白后 1–256 个字符，中间不能有空白或控制字符。写入之后读不回，只能替换或删除；控制面只保存密文，接入层处理这个仓库的请求时按仓库来取。"
+            }
+          },
+          "required": [
+            "value"
+          ]
+        },
+        "RepoForgeTokenOut": {
+          "type": "object",
+          "description": "一个仓库自己的平台访问令牌现在的状态。令牌本身不在这里。",
+          "properties": {
+            "repo_id": {
+              "type": "string"
+            },
+            "forge_token_set": {
+              "type": "boolean",
+              "description": "这个仓库现在有没有自己的访问令牌。"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "最近一次写入的时间（ISO 8601）；没有令牌时是 null。"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "updated_by": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "最近一次写入的人；批准时附带的是申请人，之后替换的是操作的人。"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "can_manage": {
+              "type": "boolean",
+              "description": "查看的人能不能替换或删除（有 secrets 权限的成员与平台管理员）。"
+            }
+          }
+        },
+        "RequestForgeTokenOut": {
+          "type": "object",
+          "description": "一条接入申请有没有附带平台访问令牌。",
+          "properties": {
+            "request_id": {
+              "type": "string"
+            },
+            "forge_token_set": {
+              "type": "boolean",
+              "description": "这条申请有没有附带访问令牌。没有附带时批准照常进行，但接入层读不到这个仓库的工作流——批准之后由仓库的负责人在设置里补填。"
+            }
+          }
+        },
+      "MeOut": {
+        "type": "object",
+        "description": "登录用户是谁、能做什么。",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "is_platform_admin": {
+            "type": "boolean",
+            "description": "是不是平台管理员（在所有仓库上什么都能做）。"
+          },
+          "is_approver": {
+            "type": "boolean",
+            "description": "是不是审批人。"
+          },
+          "repos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyRepo"
+            },
+            "description": "自己是成员（或申请人）的仓库。管理员不是任何仓库的成员时这里是空数组——管理员的权限不挂在仓库上。"
+          }
+        }
+      },
+      "MyRepo": {
+        "type": "object",
+        "description": "我在一个仓库里的角色与权限。",
+        "properties": {
+          "repo_id": {
+            "type": "string",
+            "description": "仓库编号（UUID）。"
+          },
+          "provider": {
+            "type": "string",
+            "description": "托管平台。"
+          },
+          "full_name": {
+            "type": "string",
+            "description": "仓库的全名。"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "maintainer",
+              "reader"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "read",
+                "operate",
+                "secrets",
+                "members",
+                "admin"
+              ]
+            },
+            "description": "这个角色拥有的权限（从少到多）。"
+          }
+        }
+      },
+      "RepoMember": {
+        "type": "object",
+        "description": "一行成员。",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "maintainer",
+              "reader"
+            ]
+          },
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "谁加进来的；迁移回填出来的行是 null。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "added_at": {
+            "type": "string",
+            "description": "加进来的时间（ISO 8601）。"
+          },
+          "is_applicant": {
+            "type": "boolean",
+            "description": "是不是申请接入这个仓库的人（永远是负责人，不能被移除或改角色）。"
+          }
+        }
+      },
+      "RepoMemberRemoved": {
+        "type": "object",
+        "description": "移除成员的应答。",
+        "properties": {
+          "repo_id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "RepoVisibilityOut": {
+        "type": "object",
+        "description": "一个仓库在托管平台上是不是公开的、要不要对外展示。",
+        "properties": {
+          "repo_id": {
+            "type": "string"
+          },
+          "platform_public": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "description": "托管平台上是公开（true）还是私有（false）；还没识别出来时是 null。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public_listing": {
+            "type": "boolean",
+            "description": "现在是不是对外展示。"
+          },
+          "visibility_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "最近一次识别的时间（ISO 8601）；没识别过是 null。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RepoJoinTicketOut": {
+        "type": "object",
+        "description": "登记票据（形状同 POST /v1/runners/join-tickets 的应答）。明文密钥只在这时应答里出现一次。",
+        "properties": {
+          "ticket_id": {
+            "type": "string"
+          },
+          "tenant_id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "票据密钥的明文。"
+          },
+          "max_uses": {
+            "type": "integer",
+            "description": "能用几次；这里是 1。"
+          },
+          "expires_at": {
+            "type": "string",
+            "description": "过期时间（ISO 8601）；签发后十分钟。"
+          },
+          "worker_group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "登记出来的工位进的工位组。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RepoWorker": {
+        "type": "object",
+        "description": "本仓库可用的一个工位（不带主机名、租户与隔离级别）。",
+        "properties": {
+          "worker_id": {
+            "type": "string"
+          },
+          "worker_group_id": {
+            "type": "string"
+          },
+          "worker_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "os": {
+            "type": "string",
+            "description": "操作系统。"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "Runner 的版本。"
+          },
+          "registered_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "登记这台工位的人（用户名）：登记时所用的票据的签发人；重新登记、移组不改。null = 迁移 031 之前登记、查不到签发人（平台管理员可以补写）。"
+          },
+          "cleaning": {
+            "type": "boolean",
+            "description": "清理未完成（协议 1.4）：为 true 的工位不派任务，直到 Runner 上报清理完成。"
+          },
+          "last_heartbeat_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "最近一次心跳的时间（ISO 8601）。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "RepoSetupOut": {
+        "type": "object",
+        "description": "接入进度要用的几项事实。",
+        "properties": {
+          "repo_id": {
+            "type": "string"
+          },
+          "webhook_base_url": {
+            "type": "string",
+            "description": "配置里的 Webhook 地址前缀（仓库的 Webhook 地址以它开头）。"
+          },
+          "has_webhook_key": {
+            "type": "boolean",
+            "description": "有没有签发过 Webhook 密钥。"
+          },
+          "workflow_count": {
+            "type": "integer",
+            "description": "见到过的工作流个数。"
+          },
+          "has_online_worker": {
+            "type": "boolean",
+            "description": "本仓库可用的工位组里有没有在线的工位。"
+          },
+          "run_count": {
+            "type": "integer",
+            "description": "这个仓库的构建总数。"
+          },
+          "worker_groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "visibility": {
+                  "type": "string"
+                },
+                "is_default": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "description": "本仓库可用的工位组。"
+          },
+          "isolation": {
+            "type": "object",
+            "description": "仓库的最低隔离级别与在线工位对不对得上的汇总。只有个数，不带任何一台工位的隔离级别；在线工位有、够得上这个级别的没有时，构建会一直排队。",
+            "properties": {
+              "required": {
+                "type": "string",
+                "description": "仓库的最低隔离级别（strong / workspace / degraded）。"
+              },
+              "online_workers": {
+                "type": "integer",
+                "description": "本仓库可用的工位组里在线的工位数。"
+              },
+              "capable_workers": {
+                "type": "integer",
+                "description": "其中隔离级别够得上仓库最低隔离级别的工位数。"
+              },
+              "can_change": {
+                "type": "boolean",
+                "description": "调用的这个人能不能改最低隔离级别：平台管理员，或者这个仓库有管理权限的成员（负责人）。不能改时只能看。"
+              },
+              "lowerable": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "workspace",
+                    "degraded"
+                  ]
+                },
+                "description": "现在能降到 strong 以下的哪几级（由高到低）。每一级都要有工位能接这个仓库的降级任务——仓库负责人自己登记的，或者平台运营的公共机器；不在名单里的级别选了会被拒绝（409 no_delegated_worker）。往上收紧不受限制。"
+              }
+            }
+          }
+        }
+      },
+      "PublicRepo": {
+        "type": "object",
+        "description": "一个对外展示的仓库。",
+        "properties": {
+          "repo_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "last_run_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "最近一次构建的状态；还没有构建时是 null。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run_conclusion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "最近一次构建的结论（success / failure / cancelled / timed_out / skipped）；还没有构建、或最近一次还没结束时是 null。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_run_created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "最近一次构建的创建时间（ISO 8601）。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_count": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/v1/runners/claim": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "认领成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "认领到的任务。task（任务本身）、lease（fencing_token、lease_expires_at、lease_ttl_sec）、grants（仓库授权）、resume（续做内容，可没有）与 Python 版相同，这里不重复写。",
+                      "properties": {
+                        "task_credential": {
+                          "$ref": "#/components/schemas/TaskCredential",
+                          "description": "Runner 协议 1.3（Go 版独有）：登记为 1.3 的工位认领时得到任务级凭据。配置项 task_credential_enforce 关闭时没有这个键。"
+                        },
+                        "source": {
+                          "$ref": "#/components/schemas/ClaimSource",
+                          "description": "Runner 协议 1.2（Go 版独有）：这条任务可以让工位自己直接向托管平台取源码。条件不满足时没有这个键。"
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runners/heartbeat": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "心跳成功。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "心跳的数据。",
+                      "properties": {
+                        "task_credential": {
+                          "$ref": "#/components/schemas/TaskCredential",
+                          "description": "Runner 协议 1.3（Go 版独有）：带任务的心跳里，任务级凭据剩余有效期不足三分之一时换一枚新的随应答下发；不需要换时没有这个键。"
+                        },
+                        "lease_expires_at": {
+                          "description": "带了任务时续租后的到期时间；否则是 null。"
+                        },
+                        "renewed": {
+                          "type": "boolean",
+                          "description": "这次心跳有没有续租。"
+                        },
+                        "task_status": {
+                          "description": "带了任务时任务此刻的状态；不带任务是 null。"
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workers": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "工位清单。每台工位的字段与 Python 版相同，这里只写 Go 版多出来的 protocol_version。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "工位清单。",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "description": "工位。每一项的字段同 Python 版，另带 protocol_version。",
+                          "items": {
+                            "type": "object",
+                            "description": "一台工位。",
+                            "properties": {
+                              "protocol_version": {
+                                "type": "string",
+                                "enum": [
+                                  "1.0",
+                                  "1.1",
+                                  "1.2",
+                                  "1.3"
+                                ],
+                                "description": "这台工位讲的 Runner 协议版本（Go 版独有，协议 1.3 起）；查不到的工位不带这个键。"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "limit": {
+                          "type": "integer"
+                        },
+                        "offset": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Me",
+        "description": "Go 版独有（ADR-008）。权限：登录用户。\n\n我是谁、能做什么：用户名、是不是管理员 / 审批人、自己在每个仓库里的角色与权限清单。门户据此决定显示哪些入口与按钮；控制面不依赖门户隐藏了什么，每条接口自己再判一次。",
+        "operationId": "get_me_v1_me_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "登录用户的信息。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MeOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/members": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "List Repo Members",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的成员（read）。\n\n成员名单。can_manage 是调用的人能不能改这份名单（负责人或平台管理员）。",
+        "operationId": "list_repo_members_v1_repo_access__repo_id__members_get",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成员名单。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RepoMember"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "can_manage": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Add Repo Member",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（members）。\n\n加一个成员，返回这一行。用户名不分大小写；已经是成员 → 409 member_exists；是申请接入的人 → 409 applicant_is_owner（申请人本来就是负责人）。维护者与只读者不能加人（403）。",
+        "operationId": "add_repo_member_v1_repo_access__repo_id__members_post",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoMemberBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新加的成员。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoMember"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "409": {
+              "description": "`member_exists`（已经是成员）或 `applicant_is_owner`（申请人是永远的负责人）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/members/{username}": {
+      "patch": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Set Repo Member Role",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（members）。\n\n改一个成员的角色，返回这一行。路径上的用户名不分大小写。申请人不能被改角色（409 applicant_is_owner）；把最后一个负责人降级 → 409 last_owner。角色没变时不写库、不记审计。",
+        "operationId": "set_repo_member_role_v1_repo_access__repo_id__members__username__patch",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "成员的用户名（不分大小写）。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoMemberRoleBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "改完的成员。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoMember"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "409": {
+              "description": "`applicant_is_owner` 或 `last_owner`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Remove Repo Member",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（members）。\n\n移除一个成员，返回 {repo_id, username}。申请人不能被移除（409 applicant_is_owner）；移除最后一个负责人 → 409 last_owner。",
+        "operationId": "remove_repo_member_v1_repo_access__repo_id__members__username__delete",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "description": "成员的用户名（不分大小写）。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "被移除的成员。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoMemberRemoved"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "409": {
+              "description": "`applicant_is_owner` 或 `last_owner`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/visibility": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Get Repo Visibility",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的成员（read）。\n\n这个仓库在托管平台上是不是公开的、现在是不是对外展示、最近一次识别是什么时候。",
+        "operationId": "get_repo_visibility_v1_repo_access__repo_id__visibility_get",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "对外展示的事实。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoVisibilityOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Set Repo Visibility",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（admin）。\n\n设要不要对外展示，返回新的事实。关闭随时可以；打开的前提是最近一次识别的结果是「公开」，否则 409 repository_not_public（先 POST …/visibility/refresh 重新识别）。",
+        "operationId": "set_repo_visibility_v1_repo_access__repo_id__visibility_put",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoVisibilityBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "改完的事实。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoVisibilityOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "409": {
+              "description": "`repository_not_public`：仓库在托管平台上不是公开的（或还没识别出来），不能对外展示。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/visibility/refresh": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Refresh Repo Visibility",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（admin）。\n\n重新向接入层问一次这个仓库在托管平台上是公开还是私有，把答案与时间记下来，返回新的事实。平台上是私有的，对外展示随之关闭。接入层连不上时照常回它的错（502 ingress_unreachable / 503 ingress_not_configured），仓库行不动。",
+        "operationId": "refresh_repo_visibility_v1_repo_access__repo_id__visibility_refresh_post",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "重新识别后的事实。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoVisibilityOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "502": {
+            "502": {
+              "description": "`ingress_unreachable`：接入层连不上。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "503": {
+              "description": "`ingress_not_configured`：没有配置接入层。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/join-tickets": {
+      "post": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Create Repo Join Ticket",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的负责人或平台管理员（admin）。\n\n为自己的仓库签发一张登记票据，应答的形状同 POST /v1/runners/join-tickets。票据只能用一次、十分钟内有效；登记出来的工位进本仓库可用的某个工位组——请求体指定了 worker_group_id 就用它（它必须对本仓库可用，否则 422），没指定就取第一个可用的。一个可用的工位组都没有 → 409 no_usable_worker_group。",
+        "operationId": "create_repo_join_ticket_v1_repo_access__repo_id__join_tickets_post",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoJoinTicketBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "新签发的票据。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoJoinTicketOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "409": {
+              "description": "`no_usable_worker_group`：这个仓库没有一个可用的工位组。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/workers": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "List Repo Workers",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的成员（read）。\n\n本仓库可用的工位组里的工位。不带主机名、租户与隔离级别。",
+        "operationId": "list_repo_workers_v1_repo_access__repo_id__workers_get",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "工位清单（不分页）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/RepoWorker"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/setup": {
+      "get": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Get Repo Setup",
+        "description": "Go 版独有（ADR-008）。权限：这个仓库的成员（read）。\n\n接入进度要用的几项事实：Webhook 地址前缀、有没有 Webhook 密钥、见到过的工作流个数、有没有在线的工位、构建总数、本仓库可用的工位组、隔离级别的核对（仓库的最低隔离级别与在线工位对不对得上，只有个数）。",
+        "operationId": "get_repo_setup_v1_repo_access__repo_id__setup_get",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "接入进度的事实。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RepoSetupOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/repo-access/{repo_id}/min-isolation-level": {
+      "put": {
+        "tags": [
+          "portal"
+        ],
+        "summary": "Set Repo Min Isolation Level",
+        "description": "Go 版独有（放权第二批）。权限：平台管理员，或者这个仓库有管理权限的成员（负责人）。\n\n改这个仓库的最低隔离级别（strong / workspace / degraded），返回改之后的仓库接入信息（与 PATCH /v1/repo-access/{repo_id} 的应答相同）。往下降、并且降到了 strong 以下时（strong → workspace / degraded，workspace → degraded），这个仓库要先有一台能接降级任务的工位：仓库负责人自己登记的，或者平台运营的公共机器；没有就拒绝（409 no_delegated_worker），文案是「先登记一台自己的工位，或者等平台提供公共机器」。往上收紧不受这个限制。能不能改、现在能降到哪几级，见 GET /v1/repo-access/{repo_id}/setup 应答里的 isolation.can_change 与 isolation.lowerable。",
+        "operationId": "set_repo_min_isolation_level_v1_repo_access__repo_id__min_isolation_level_put",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepoMinIsolationLevelBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "改之后的仓库接入信息。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "仓库接入信息，与 PATCH /v1/repo-access/{repo_id} 的应答相同（min_isolation_level 是改之后的值）。"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "没带身份或身份无效：`auth_required`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的管理权限（admin）；平台管理员不受这条限制。error 对象里带 required_permission。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`conflict` 的 `no_delegated_worker`：要把最低隔离级别降到 strong 以下，但这个仓库还没有能接降级任务的工位（负责人自己登记的，或者平台运营的公共机器）。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+      "/v1/repo-access/{repo_id}/forge-token": {
+        "get": {
+          "tags": [
+            "portal"
+          ],
+          "summary": "Get Repo Forge Token",
+          "description": "Go 版独有（ADR-009）。权限：这个仓库的成员（read）。\n\n这个仓库有没有自己的平台访问令牌、最近一次是谁在什么时候设置的。令牌本身不返回。",
+          "operationId": "get_repo_forge_token_v1_repo_access__repo_id__forge_token_get",
+          "parameters": [
+            {
+              "name": "repo_id",
+              "in": "path",
+              "required": true,
+              "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "authorization",
+              "in": "header",
+              "required": true,
+              "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "访问令牌现在的状态。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/RepoForgeTokenOut"
+                      },
+                      "error": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "data",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "put": {
+          "tags": [
+            "portal"
+          ],
+          "summary": "Set Repo Forge Token",
+          "description": "Go 版独有（ADR-009）。权限：有 secrets 权限的成员（负责人、维护者）或平台管理员。\n\n替换这个仓库自己的平台访问令牌，返回新的状态。仓库必须是已接入、未到期、未停用（409 repository_not_active）。接入层最迟 30 秒之后改用新的令牌。",
+          "operationId": "set_repo_forge_token_v1_repo_access__repo_id__forge_token_put",
+          "parameters": [
+            {
+              "name": "repo_id",
+              "in": "path",
+              "required": true,
+              "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "authorization",
+              "in": "header",
+              "required": true,
+              "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoForgeTokenBody"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "替换之后的状态。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/RepoForgeTokenOut"
+                      },
+                      "error": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "data",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限（secrets）；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "`conflict` 的 `repository_not_active`：仓库已停用或已到期，不能改访问令牌。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "delete": {
+          "tags": [
+            "portal"
+          ],
+          "summary": "Delete Repo Forge Token",
+          "description": "Go 版独有（ADR-009）。权限：有 secrets 权限的成员（负责人、维护者）或平台管理员。\n\n删掉这个仓库自己的平台访问令牌。本来就没有时仍是成功。删除之后接入层处理这个仓库时退回平台级的那一枚（如果配置了）。",
+          "operationId": "delete_repo_forge_token_v1_repo_access__repo_id__forge_token_delete",
+          "parameters": [
+            {
+              "name": "repo_id",
+              "in": "path",
+              "required": true,
+              "description": "仓库编号（UUID）。不是 UUID、仓库不存在，或者自己不是这个仓库的成员：都是 404，文案相同。",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "authorization",
+              "in": "header",
+              "required": true,
+              "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "删除之后的状态（forge_token_set 为 false）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/RepoForgeTokenOut"
+                      },
+                      "error": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "data",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "`repository_role_insufficient`：是这个仓库的成员，但角色没有做这件事需要的权限（secrets）；error 对象里带 required_permission。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "`not_found`：仓库不存在，或者自己不是它的成员（两种情况的文案相同，不透露仓库是否存在）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/repo-access-requests/{request_id}/forge-token": {
+        "get": {
+          "tags": [
+            "portal"
+          ],
+          "summary": "Get Request Forge Token",
+          "description": "Go 版独有（ADR-009）。权限：这条申请的申请人本人；管理员看全部。\n\n这条接入申请有没有附带平台访问令牌。审批的人据此知道批准之后接入层能不能读到这个仓库。",
+          "operationId": "get_request_forge_token_v1_repo_access_requests__request_id__forge_token_get",
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "description": "申请编号（UUID）。不是 UUID、申请不存在，或者不是自己提的申请：都是 404，文案相同。",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "authorization",
+              "in": "header",
+              "required": true,
+              "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "这条申请有没有附带访问令牌。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/RequestForgeTokenOut"
+                      },
+                      "error": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "data",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "`not_found`：申请不存在，或者不是自己提的（两种情况的文案相同）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "put": {
+          "tags": [
+            "portal"
+          ],
+          "summary": "Set Request Forge Token",
+          "description": "Go 版独有（ADR-009）。权限：这条申请的申请人本人。\n\n在自己的待审申请上写入或替换平台访问令牌（替换不保留旧的）。申请已处理 → 409 request_not_pending。批准时这枚令牌转到仓库名下；撤回或驳回时随之作废。",
+          "operationId": "set_request_forge_token_v1_repo_access_requests__request_id__forge_token_put",
+          "parameters": [
+            {
+              "name": "request_id",
+              "in": "path",
+              "required": true,
+              "description": "申请编号（UUID）。不是 UUID、申请不存在，或者不是自己提的申请：都是 404，文案相同。",
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "authorization",
+              "in": "header",
+              "required": true,
+              "description": "身份令牌，写法 `Bearer <令牌>`。只认登录用户（管理员也走这条）；服务令牌是 403。",
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoForgeTokenBody"
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "写入之后的状态。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ok": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/RequestForgeTokenOut"
+                      },
+                      "error": {
+                        "type": "null"
+                      }
+                    },
+                    "required": [
+                      "ok",
+                      "data",
+                      "error"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "没带身份或身份无效：`auth_required`。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "`not_found`：申请不存在，或者不是自己提的（两种情况的文案相同）。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "`conflict` 的 `request_not_pending`：申请已经处理过了。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "`validation_error`：路径参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+    "/v1/public/repos": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "List Public Repos",
+        "description": "Go 版独有（ADR-008）。匿名：不要登录。\n\n对外展示的仓库目录，按仓库名升序。",
+        "operationId": "list_public_repos_v1_public_repos_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "一页几条；缺省 50、至多 200。",
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "跳过前面几条。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "对外展示的仓库。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/PublicRepo"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/repos/{repo_id}/runs": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "List Public Repo Runs",
+        "description": "Go 版独有（ADR-008）。匿名：不要登录。\n\n某个对外展示的仓库的构建列表，形状与筛选参数同 GET /v1/runs（repo_id 由路径定，不能按 actor 筛）。",
+        "operationId": "list_public_repo_runs_v1_public_repos__repo_id__runs_get",
+        "parameters": [
+          {
+            "name": "repo_id",
+            "in": "path",
+            "required": true,
+            "description": "仓库编号（UUID）。不是 UUID、仓库不对外展示（或不存在）：都是 404，文案相同。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "按状态筛。",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "conclusion",
+            "in": "query",
+            "required": false,
+            "description": "按结论筛。",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "workflow_path",
+            "in": "query",
+            "required": false,
+            "description": "按工作流文件的路径筛。",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "branch",
+            "in": "query",
+            "required": false,
+            "description": "按分支筛。",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "一页几条；缺省 50、至多 200。",
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "跳过前面几条。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "构建列表：{items, total, limit, offset}。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：仓库不对外展示（或不存在），两种情况的文案相同。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public Run",
+        "description": "Go 版独有（ADR-008）。匿名：不要登录。\n\n一次构建的详情，形状与 attempt 查询参数同 GET /v1/runs/{run_id}；作业清单在详情的 jobs 里一起返回（匿名不单独开作业列表的接口）。",
+        "operationId": "get_public_run_v1_public_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "构建编号（UUID）。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attempt",
+            "in": "query",
+            "required": false,
+            "description": "看第几次尝试；不给是最新一次。",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "构建的详情。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：构建不在对外展示的仓库里（或不存在），两种情况的文案相同。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/runs/{run_id}/jobs/{job_id}/log": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "summary": "Get Public Job Log",
+        "description": "Go 版独有（ADR-008）。匿名：不要登录。\n\n某个作业的日志，分段取的规矩同 GET /v1/runs/{run_id}/jobs/{job_id}/log，只是上限更小：limit / tail 至多 200 行；不带分段参数时返回最后 200 行（至多 256 KiB）。\n\n成功不是信封：响应体是日志的 ndjson 字节，Content-Type 为 application/x-ndjson，响应头 X-Ohpcd-Log-Bytes、X-Ohpcd-Log-Truncated、X-Ohpcd-Log-Offset、X-Ohpcd-Log-Returned、X-Ohpcd-Log-Total-Lines、X-Ohpcd-Log-More 说明这一段的位置。",
+        "operationId": "get_public_job_log_v1_public_runs__run_id__jobs__job_id__log_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "description": "构建编号（UUID）。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "description": "作业编号（UUID）。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "从第几行开始。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": null
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "最多取几行；0 按缺省的 200 行。",
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "description": "取最后几行；给了它就不能再给 offset / limit。",
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "日志的一段（ndjson）。",
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "404": {
+              "description": "`not_found`：构建不在对外展示的仓库里（或不存在），两种情况的文案相同。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "422": {
+              "description": "`validation_error`：路径参数、查询参数或请求体没过校验，message 是第一条问题的位置与说明。",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelope"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

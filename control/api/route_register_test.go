@@ -2,6 +2,9 @@ package api
 
 // 路由按登记装配的核对（不连库）。实现见 route_register.go。
 //
+//   - 内核自己的路由表与拆分之前存下的那一张逐条相同：固定数据 testdata/routes_before_split.json 是拆分之前录下的清单里
+//     属于内核的那 90 条（接口文档三页加 87 条；方法、路径、名字、各个标记、身份依赖、请求体上限、各类参数与请求体、
+//     相对顺序）。功能包登记的路由并进来之后的整张表，在带 AI 的构建里与拆分之前比（ohpcd-ai 仓库的 before_split_test.go）；
 //   - 登记的时候核对出的装配错误。
 //
 // 不连库的测试自己拼服务对象或服务器时用这里最后面的两个辅助函数，路由表才是装配之后的那一张。
@@ -124,7 +127,8 @@ func canonicalJSON(t *testing.T, raw []byte) string {
 	return strings.TrimSpace(buf.String())
 }
 
-// storedRoutes：固定数据，一行一条。
+// storedRoutes：固定数据，一行一条。每行的 index 是它在拆分前那张整表里的序号（中间空着的号是功能包的路由），
+// 这里不比它：读进来一律写成 0，与按内核自己的表写出来的行一致。
 func storedRoutes(t *testing.T) []string {
 	t.Helper()
 	f, err := os.Open("testdata/routes_before_split.json")
@@ -137,13 +141,39 @@ func storedRoutes(t *testing.T) []string {
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
 		if line := strings.TrimSpace(sc.Text()); line != "" {
-			lines = append(lines, canonicalJSON(t, []byte(line)))
+			var row routeRow
+			if err := json.Unmarshal([]byte(line), &row); err != nil {
+				t.Fatalf("固定数据的一行不是 routeRow 的写法：%v", err)
+			}
+			row.Index = 0
+			raw, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines = append(lines, canonicalJSON(t, raw))
 		}
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
 	return lines
+}
+
+// kernelRowsOf：内核自己的路由表（接口文档开着）按固定数据的各项写出来，每条规范成按键排序的 JSON。
+func kernelRowsOf(t *testing.T) []string {
+	t.Helper()
+	table := (&Server{DocsEnabled: true}).routes()
+	out := make([]string, len(table))
+	for i, rt := range table {
+		row := routeRowOf(i, rt)
+		row.Index = 0
+		raw, err := json.Marshal(row)
+		if err != nil {
+			t.Fatalf("第 %d 条（%s）写不出 JSON：%v", i, rt.path, err)
+		}
+		out[i] = canonicalJSON(t, raw)
+	}
+	return out
 }
 
 // TestRoutesBeforeSplit_KernelOnly：不登记功能包时路由表只有内核自己的那一张——文档三页加 87 条，没有 /v1/runs/、
@@ -169,6 +199,24 @@ func TestRoutesBeforeSplit_KernelOnly(t *testing.T) {
 	handlers := NewHandlers(&Services{})
 	if n := len(handlers); n != 84 {
 		t.Errorf("内核的处理器有 %d 个，应为 84 个", n)
+	}
+}
+
+// TestRoutesBeforeSplit_KernelRows：内核自己的路由表与拆分之前存下的清单里属于内核的那 90 条逐条相同（方法、路径、
+// 名字、各个标记、身份依赖、请求体上限、各类参数与请求体、相对顺序）。
+func TestRoutesBeforeSplit_KernelRows(t *testing.T) {
+	stored := storedRoutes(t)
+	if len(stored) != 90 {
+		t.Fatalf("固定数据有 %d 条，应为 90 条", len(stored))
+	}
+	got := kernelRowsOf(t)
+	if len(got) != len(stored) {
+		t.Fatalf("内核的路由表有 %d 条，拆分前的清单里属于内核的是 %d 条", len(got), len(stored))
+	}
+	for i := range got {
+		if got[i] != stored[i] {
+			t.Errorf("第 %d 条与拆分前不同。\n得到：%s\n拆分前：%s", i, got[i], stored[i])
+		}
 	}
 }
 

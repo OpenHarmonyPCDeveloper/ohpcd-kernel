@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"sort"
@@ -1473,7 +1474,8 @@ const replayMergedOpenAPIRows = 1
 // 是 → true；不是 → false，并说明是哪一条核对不过。
 //
 // 核对：这一行请求的是 GET /openapi.json；只把正文换成 Go 版给的，再与金样比一遍——状态、Content-Type、Allow、
-// Location 都要相同；金样的正文就是录下来的原文（static/openapi.json），Go 版给的正文正是合并函数的输出。
+// Location 都要相同；Go 版给的正文是合并函数的输出，金样的正文是 Python 版给出的整份文档，录下来的原文的各项都要在
+// 里面（见 goldenCoversRecorded）。
 func replayIntentionalMergedOpenAPI(t *testing.T, row, want *py.OD, rec *httptest.ResponseRecorder) (bool, string) {
 	t.Helper()
 	rawPath, _, _ := strings.Cut(gStr(row, "path"), "?")
@@ -1492,18 +1494,59 @@ func replayIntentionalMergedOpenAPI(t *testing.T, row, want *py.OD, rec *httptes
 	if diffs := replayDiff(t, rec, withBody); len(diffs) > 0 {
 		return false, "除正文外与金样不同：" + strings.Join(diffs, "；")
 	}
-	recorded, err := docsFS.ReadFile("static/openapi.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gStr(want, "body") != string(recorded) {
-		return false, "金样的正文不是录下来的原文（static/openapi.json）"
-	}
 	// 回放用的服务器不登记功能包：正文是录下来的原文与内核的补充文件并成的那一份（CI、AI 登记的部分在发行入口的仓库里核对）
 	if body != string(kernelDoc(t)) {
 		return false, "Go 版给的正文不是合并后的文档"
 	}
+	// 金样的正文是 Python 版给出的整份文档，里面还有功能包的接口：录下来的原文（里面不放功能包的条目）的每一项都要在
+	// 金样里，内容相同（见 goldenCoversRecorded）
+	if why := goldenCoversRecorded(t, gStr(want, "body")); why != "" {
+		return false, why
+	}
 	return true, ""
+}
+
+// goldenCoversRecorded：录下来的原文（static/openapi.json）的各项是不是都在金样记下的接口文档里、内容相同。相同时返回
+// 空串；不同时说明是哪一项。金样里多出来的路径与数据结构是功能包的接口和 Go 版补充的，不在这里比。
+func goldenCoversRecorded(t *testing.T, body string) string {
+	t.Helper()
+	recorded, err := docsFS.ReadFile("static/openapi.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var golden, base map[string]any
+	if err := json.Unmarshal([]byte(body), &golden); err != nil {
+		return "金样的正文不是 JSON"
+	}
+	if err := json.Unmarshal(recorded, &base); err != nil {
+		t.Fatalf("static/openapi.json 不是合法 JSON: %v", err)
+	}
+	for key, value := range base {
+		if key == "paths" || key == "components" {
+			continue
+		}
+		if !reflect.DeepEqual(golden[key], value) {
+			return "金样的正文里顶层「" + key + "」与录下来的原文不同"
+		}
+	}
+	goldenPaths, _ := golden["paths"].(map[string]any)
+	for path, item := range base["paths"].(map[string]any) {
+		if !reflect.DeepEqual(goldenPaths[path], item) {
+			return "金样的正文里路径 " + path + " 与录下来的原文不同"
+		}
+	}
+	schemas := func(doc map[string]any) map[string]any {
+		components, _ := doc["components"].(map[string]any)
+		out, _ := components["schemas"].(map[string]any)
+		return out
+	}
+	goldenSchemas, baseSchemas := schemas(golden), schemas(base)
+	for name, schema := range baseSchemas {
+		if !reflect.DeepEqual(goldenSchemas[name], schema) {
+			return "金样的正文里数据结构 " + name + " 与录下来的原文不同"
+		}
+	}
+	return ""
 }
 
 // replayPathIDRowCount：replayPathIDRows 里各行数之和。

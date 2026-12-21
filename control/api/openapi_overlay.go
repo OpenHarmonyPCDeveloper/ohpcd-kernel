@@ -1,7 +1,8 @@
 package api
 
-// 接口文档（/openapi.json）的合并：录下来的原文（static/openapi.json，不改）+ 内核的补充文件
-// （static/openapi-go.json）+ 各个功能包登记的那一部分（Feature.OpenAPI，按登记的先后）→ 实际给出的文档。
+// 接口文档（/openapi.json）的合并：录下来的原文（static/openapi.json，不改；属于功能包的条目不放在这里，由功能包
+// 登记的那一部分带来）+ 内核的补充文件（static/openapi-go.json）+ 各个功能包登记的那一部分（Feature.OpenAPI，
+// 按登记的先后）→ 实际给出的文档。
 // 合并按这个次序一份一份并进去（MergeOpenAPI），每个服务在第一次用到时做一次（见 server.go 的 openAPIDoc）。
 //
 // 补充的部分与原文是同一种结构（OpenAPI 文档），只写多出来的东西：

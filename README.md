@@ -53,4 +53,4 @@ OHPCD 服务端的内核。控制面的公共部分都在这里：领域模型�
 
 ## 许可证
 
-Apache License 2.0，见 [LICENSE](LICENSE)。版权、文档的许可与第三方组件见 [NOTICE](NOTICE)。
+代码按 MIT 许可证使用，见 [LICENSE](LICENSE)；文档（`docs/` 与本文件）按 CC BY 4.0 使用。版权与第三方组件见 [NOTICE](NOTICE)。

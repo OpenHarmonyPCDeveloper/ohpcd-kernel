@@ -10,8 +10,8 @@ import (
 // （RegisterConfig）。这个类型放在这里而不是配置包里，理由同任务状态的登记（StatusDecl）：功能包的登记内容不引用内核的
 // 业务包。
 //
-// 现在读配置项的只有内核的配置（control.Settings），它按 Python 版录下来的配置字段一一读取；其中属于功能包的几项由
-// 功能包在这里声明归属。功能包自己读自己的配置项是以后的事（设计文档 docs/server-split.md 第 8 章第 2 步）。
+// 现在读配置项的只有内核的配置（control.Settings），它按 Python 版录下来的配置字段一一读取；功能包用到的项在这里
+// 声明归属、是否必填、是不是密钥。内核按这些声明读取、校验与打码的做法还没有做（docs/kernel-code-interface.md 的 K15）。
 type ConfigDecl struct {
 	// Env：环境变量的全名：以 OHPCD_ 开头，后面是大写字母、数字、下划线。
 	Env string

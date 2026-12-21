@@ -101,7 +101,11 @@ AI 的 34 条路由里，28 条在 `/v1/ai/` 下。接口文档按路径计数�
 Go 的规矩是 `internal/` 下的包不能被别的模块引用。功能包和两个入口要引用内核的大部分包，所以：
 
 - **内核仓库不设 `internal/`。** 包名保持现状，放在模块根目录下：`ohpcd-kernel/control`、`ohpcd-kernel/control/lease`、`ohpcd-kernel/py` 等。以后出现只给内核自己用的包，再放进 `internal/`。
-- **功能包仓库只公开一个包**，就是模块根目录下提供登记内容的那一个（`ohpcd-ci` 的 `package ci`、`ohpcd-ai` 的 `package ai`）。其余的包都在 `internal/` 下，外人用不到。
+- **功能包仓库只公开一个包**，就是模块根目录下提供登记内容的那一个（`ohpcd-ci` 的 `package ci`、`ohpcd-ai` 的 `package ai`）。其余的包都在 `internal/` 下，外人用不到。搬过去的时候包的相对位置保持不变，所以功能包的 `internal/` 下还留着 `control` 这一层（2026-12-22 按实际的目录订正）：
+  - 业务包在 `internal/control/` 下：持续集成功能包是 `cifeature`（登记内容）、`dispatch`、`environments`、`runs`、`sourcedirect`；AI 功能包是 `aifeature`（登记内容）、`budgetrule`、`hub`、`llm`、`rules`、`trees`。
+  - 接口层的文件按功能包各自成包：`ohpcd-ci/internal/ciapi`、`ohpcd-ai/internal/aiapi`；内核的在 `ohpcd-kernel/control/api`。
+  - 迁移在各自的 `internal/cimigrations`、`internal/aimigrations`；接入层在 `ohpcd-ci/internal/ingress`；消息桥的程序在 `ohpcd-ai/internal/cmd/ohpcd-bridge`；带 AI 的入口在 `ohpcd-ai/cmd/ohpcd-scheduler`。
+  - 两个功能包各有 `internal/depcheck`（依赖检查的测试：核对功能包只引用内核公开的接口）和 `scripts/`。
 - **测试用的数据库设施** `pgtest` 放在 `ohpcd-kernel/pgtest`，功能包的测试引用它。它只能出现在测试文件里；引用它的每个仓库（内核、CI、AI）各有一项检查，不只内核仓库。
 
 ### 4.2 功能包用到的内核内容

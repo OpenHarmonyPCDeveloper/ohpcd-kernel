@@ -602,6 +602,13 @@ func (h *Handlers) cancelTask(ctx context.Context, req *Request) (any, error) {
 	)
 	err := h.Tx(ctx, func(tx pgx.Tx) error {
 		var err error
+		// 取消任务是写操作：门户用户得是这个任务所属仓库里有 operate 权限的成员（ADR-008 D2；管理员与服务令牌不查）。
+		// 这一项放在问功能包之前：任务归功能包管的时候，接管也不能越过它
+		if viewer := h.Viewer(principal); viewer != nil {
+			if err := h.Svc.Scheduler.CheckOperate(ctx, tx, taskID, viewer); err != nil {
+				return err
+			}
+		}
 		handled, err := h.cancelTakenOver(ctx, tx, CancelRequest{TaskID: taskID, Actor: actor, Reason: reason})
 		if err != nil {
 			return err
@@ -612,12 +619,6 @@ func (h *Handlers) cancelTask(ctx context.Context, req *Request) (any, error) {
 				return err
 			}
 		} else {
-			// 取消任务是写操作：门户用户得是这个任务所属仓库里有 operate 权限的成员（ADR-008 D2；管理员与服务令牌不查）
-			if viewer := h.Viewer(principal); viewer != nil {
-				if err := h.Svc.Scheduler.CheckOperate(ctx, tx, taskID, viewer); err != nil {
-					return err
-				}
-			}
 			if task, err = h.Svc.Scheduler.Cancel(ctx, tx, taskID, actor, reason); err != nil {
 				return err
 			}

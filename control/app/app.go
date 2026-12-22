@@ -394,7 +394,8 @@ func services(pool *pgxpool.Pool, settings *control.Settings) (*api.Services, er
 	return svc, nil
 }
 
-// loops：周期循环的依赖。内核自己的依赖来自服务与配置；功能包登记的三种周期工作按登记的先后接上——
+// loops：周期循环的依赖。内核自己的依赖来自服务与配置；这一轮里内核自己改了状态的任务，提交以后逐个交给功能包
+// 登记的提交后的通知。功能包登记的三种周期工作按登记的先后接上——
 // 随巡检做的（AI 的预算巡检、CI 的构建运行推进）、巡检之后做的（AI 的任务树收口）、自己的循环（CI 的并发组放行）。
 func loops(pool *pgxpool.Pool, settings *control.Settings, svc *api.Services, features []Feature) *scheduler.Loops {
 	l := &scheduler.Loops{
@@ -402,6 +403,7 @@ func loops(pool *pgxpool.Pool, settings *control.Settings, svc *api.Services, fe
 		ReapInterval:   time.Duration(settings.ReaperIntervalSeconds) * time.Second,
 		AnchorInterval: time.Duration(settings.AnchorIntervalSeconds) * time.Second,
 		Credentials:    svc.Credentials,
+		OnTaskChange:   svc.NotifyTaskChange,
 		// 作业日志的保留期清理（保留期 0 = 不清理）
 		ArtifactDir:         settings.ArtifactDir,
 		JobLogRetentionDays: settings.JobLogRetentionDays,

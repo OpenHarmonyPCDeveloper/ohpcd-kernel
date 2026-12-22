@@ -101,6 +101,27 @@ func TestPeriodicLoops_LoopsSwitchOnBuildsTheLoops(t *testing.T) {
 	}
 }
 
+// 这一轮里内核自己改了状态的任务，提交以后交给功能包登记的提交后的通知：周期循环上接的是服务的那一条路。
+func TestPeriodicLoops_HandsChangedTasksToTheFeaturesNotify(t *testing.T) {
+	settings := testAppSettings(t, "postgresql://unused.invalid/none", map[string]string{"LOOPS_ENABLED": "true"})
+	svc := bareServices()
+	var told []api.TaskChange
+	err := svc.RegisterFeature(api.Feature{Name: "notified", Notify: []api.NotifyFunc{
+		func(_ context.Context, change api.TaskChange) error { told = append(told, change); return nil },
+	}})
+	if err != nil {
+		t.Fatalf("登记带通知的样例功能包失败：%v", err)
+	}
+	l := periodicLoops(nil, settings, svc, nil)
+	if l == nil || l.OnTaskChange == nil {
+		t.Fatal("总开关打开时应有周期循环，并接上提交后的通知")
+	}
+	l.OnTaskChange(context.Background(), api.TaskChange{TaskID: "task-1", Kind: api.ChangeLeaseExpired})
+	if len(told) != 1 || told[0].TaskID != "task-1" || told[0].Kind != api.ChangeLeaseExpired {
+		t.Errorf("功能包收到 %+v，期望一条 task-1 的租约过期", told)
+	}
+}
+
 // 功能包登记的周期工作按登记的先后接到周期循环上：随巡检做的、巡检之后做的、功能包自己的循环各归各的列表，先后与登记的
 // 先后相同。
 func TestPeriodicLoops_TakeTheWorkFeaturesRegistered(t *testing.T) {

@@ -33,6 +33,7 @@ import (
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/audit"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/credential"
+	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/domain"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/lease"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/scheduler"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/py"
@@ -225,27 +226,21 @@ type ResultReport struct {
 // false 时内核照常处理。与这次上报同一件事务；返回错误时这次上报按失败处理。
 type ResultTakeoverFunc func(ctx context.Context, tx pgx.Tx, r ResultReport) (status string, handled bool, err error)
 
-// ChangeKind：任务的一次改动的种类。
-type ChangeKind string
-
-const (
-	ChangeCancelled ChangeKind = "cancelled" // 请求取消生效，任务终结
-	ChangeFailed    ChangeKind = "failed"    // 工位上报失败，任务终结
-	ChangeVerified  ChangeKind = "verified"  // 验收下了结论，任务终结
-	ChangeRejected  ChangeKind = "rejected"  // 审批被拒，任务终结
-	ChangeWaiting   ChangeKind = "waiting"   // 任务交还了工位，停下等待
+// ChangeKind / TaskChange：任务的一次改动与它的种类，定义在 domain 包里——接口层的处理器与周期循环
+// 都把任务的改动交给功能包，两边用同一种形状。
+type (
+	ChangeKind = domain.ChangeKind
+	TaskChange = domain.TaskChange
 )
 
-// TaskChange：任务的一次改动——同步处理与提交后的通知收到的内容。
-type TaskChange struct {
-	TaskID   string
-	TenantID string
-	Kind     ChangeKind
-	Actor    string    // 操作人（审计里的名字）
-	At       time.Time // 改动发生的时间（UTC）
-	// Conclusion：调用方知道的任务结论（取消时是 "cancelled"）；没有就是 nil。
-	Conclusion *string
-}
+const (
+	ChangeCancelled    = domain.ChangeCancelled
+	ChangeFailed       = domain.ChangeFailed
+	ChangeVerified     = domain.ChangeVerified
+	ChangeRejected     = domain.ChangeRejected
+	ChangeWaiting      = domain.ChangeWaiting
+	ChangeLeaseExpired = domain.ChangeLeaseExpired
+)
 
 // SyncFunc：同步处理。与这一次改动同一件事务；内核把它包在保存点里，返回错误时回滚到保存点、记日志，这一次改动
 // 照常提交。没有同步做成的部分由功能包自己的周期工作补上。
@@ -253,6 +248,9 @@ type SyncFunc func(ctx context.Context, tx pgx.Tx, change TaskChange) error
 
 // NotifyFunc：提交后的通知。改动已经提交，功能包自己开事务。同一件事可能通知多次，功能包按任务当前的状态处理，
 // 不依赖只通知一次。返回的错误只记日志。
+//
+// 通知来自两处：接口层的处理器（取消任务、审批被拒、验收下结论、上报结果被功能包接下、上报失败）与周期循环
+// （每轮提交以后，这一轮里内核自己改了状态的任务逐个通知：租约过期、过了宽限期的强制取消、验收超时的终结）。
 //
 // ctx 不跟着请求走：请求方在应答之前断开，已经提交的那次改动还是要通知到。
 type NotifyFunc func(ctx context.Context, change TaskChange) error
@@ -370,12 +368,22 @@ func (h *Handlers) syncFeatures(ctx context.Context, tx pgx.Tx, change TaskChang
 	}
 }
 
-// notifyFeatures：提交后的通知。不跟着请求的取消走，每个功能包的通知各自计时；出错只记日志。
+// notifyFeatures：提交后的通知（接口层的处理器发出的那一部分）。没有任务编号、或没有功能包登记通知时什么都不做。
 func (h *Handlers) notifyFeatures(ctx context.Context, change TaskChange) {
-	if change.TaskID == "" || !h.notifies() {
+	if h == nil {
 		return
 	}
-	for _, f := range h.features() {
+	h.Svc.NotifyTaskChange(ctx, change)
+}
+
+// NotifyTaskChange：任务的一次改动提交之后，逐个交给功能包登记的提交后的通知。接口层的处理器与周期循环
+// （装配时交给 scheduler.Loops 的 OnTaskChange）都走这里。不跟着 ctx 的取消走，每个功能包的通知各自计时；
+// 一个功能包出错只记日志，不影响后面的功能包。
+func (s *Services) NotifyTaskChange(ctx context.Context, change TaskChange) {
+	if change.TaskID == "" || !s.notifies() {
+		return
+	}
+	for _, f := range s.features {
 		for _, notify := range f.Notify {
 			follow, cancel := notifyContext(ctx)
 			err := notify(follow, change)
@@ -389,8 +397,11 @@ func (h *Handlers) notifyFeatures(ctx context.Context, change TaskChange) {
 }
 
 // notifies：有没有功能包登记了提交后的通知。
-func (h *Handlers) notifies() bool {
-	for _, f := range h.features() {
+func (s *Services) notifies() bool {
+	if s == nil {
+		return false
+	}
+	for _, f := range s.features {
 		if len(f.Notify) > 0 {
 			return true
 		}
@@ -401,21 +412,6 @@ func (h *Handlers) notifies() bool {
 // notifyContext：提交后的通知用的上下文——不跟着请求的取消走，最多做 notifyTimeout。
 func notifyContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), notifyTimeout)
-}
-
-// taskTenant：任务所属的租户。
-var taskTenantStmt = control.MustCompile(`SELECT tenant_id FROM tasks WHERE task_id = CAST(:task_id AS uuid)`)
-
-func taskTenant(ctx context.Context, tx pgx.Tx, taskID string) (string, error) {
-	values, err := taskTenantStmt.Args(map[string]any{"task_id": taskID})
-	if err != nil {
-		return "", err
-	}
-	var tenant control.UUID
-	if err = tx.QueryRow(ctx, taskTenantStmt.SQL, values...).Scan(&tenant); err != nil {
-		return "", err
-	}
-	return tenant.String(), nil
 }
 
 // setFields：把 src 里的项按先后加进 dst（已有的键原位替换）。src 为空时不做事。

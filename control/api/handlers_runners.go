@@ -775,7 +775,8 @@ func (h *Handlers) reportResult(ctx context.Context, req *Request) (any, error) 
 		}); err != nil {
 			return err
 		}
-		// 转验收的这一次上报不做同步处理、也不发通知（与拆分前相同）：任务还没有结论，验收下了结论才做
+		// 转验收的这一次上报不做同步处理、也不发通知：任务还没有结论。等验收的评估与状态的写入完成，
+		// 验收下结论的接口在提交之后通知（submitVerification）
 		return nil
 	})
 	if err != nil {

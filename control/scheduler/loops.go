@@ -95,6 +95,12 @@ type Loops struct {
 	// OnTickError：常驻循环里一轮失败的回调。nil → slog.Error。
 	OnTickError func(error)
 
+	// OnTaskChange：一轮巡检的事务提交之后，把这一轮里内核自己改了状态的任务逐个交给它——租约过期被收回的、
+	// 过了宽限期被强制取消的、验收超时或验收器连续出错被终结的。这一轮没有这样的任务、或这一轮的事务没有提交时
+	// 不调用。装配时接到功能包的提交后的通知上（api.Services.NotifyTaskChange）。nil → 不通知，也不为此读任务
+	// 所属的租户。
+	OnTaskChange func(ctx context.Context, change domain.TaskChange)
+
 	// deps：Tick 经手的别的模块的函数（见 loopsDeps）。零值 = 全是真函数；只有同包的单测换它。
 	deps loopsDeps
 
@@ -123,11 +129,14 @@ type loopsDeps struct {
 	createAnchor       func(ctx context.Context, tx pgx.Tx, at time.Time) (*audit.AnchorResult, error)
 	pruneJobLogs       func(artifactDir string, before float64) (deleted, failed int, err error)
 	wallClock          func() float64
+	// 提交后的通知要带任务所属的租户：登记了 OnTaskChange 时，内核每改一个任务的状态就读一次。
+	taskTenant func(ctx context.Context, tx pgx.Tx, taskID string) (string, error)
 
 	// 验收时限。两项都为 0 时下面这些一个都不会被调到。
 	stampVerifying     func(ctx context.Context, tx pgx.Tx) error
 	verifyingTimedOut  func(ctx context.Context, tx pgx.Tx, timeoutSeconds int) ([]stuckVerification, error)
 	verifyingErroneous func(ctx context.Context, tx pgx.Tx, maxErrors int) ([]stuckVerification, error)
+	verifyingLeaseOf   func(ctx context.Context, tx pgx.Tx, taskID string) (stuckVerification, bool, error)
 	terminateVerifying func(ctx context.Context, tx pgx.Tx, f lease.Fenced, errorText string) (final string, cancelled bool, err error)
 
 	// 清理（产物与任务级凭据）：与验收时限不同，这几项在 Tick 的事务之外、另开短事务。
@@ -351,6 +360,31 @@ func (l *Loops) wallClock() float64 {
 	return float64(time.Now().UnixNano()) / 1e9
 }
 
+// taskTenant：任务所属的租户（见 TaskTenant）。
+func (l *Loops) taskTenant(ctx context.Context, tx pgx.Tx, taskID string) (string, error) {
+	if l.deps.taskTenant != nil {
+		return l.deps.taskTenant(ctx, tx, taskID)
+	}
+	return TaskTenant(ctx, tx, taskID)
+}
+
+// noteChangedTask：Tick 里内核自己改了一个任务的状态之后记下它，等这一轮的事务提交以后交给 OnTaskChange
+// （见 Tick）。没有登记 OnTaskChange 时什么都不做。
+func (l *Loops) noteChangedTask(ctx context.Context, tx pgx.Tx, changed *[]domain.TaskChange,
+	taskID string, kind domain.ChangeKind, actor string, conclusion *string) error {
+	if l.OnTaskChange == nil {
+		return nil
+	}
+	tenant, err := l.taskTenant(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	*changed = append(*changed, domain.TaskChange{
+		TaskID: taskID, TenantID: tenant, Kind: kind, Actor: actor, At: l.now().UTC(), Conclusion: conclusion,
+	})
+	return nil
+}
+
 // JobLogPruneDue：_job_log_prune_due——到没到作业日志清理时间（与 AnchorDue 同一种计时：到了就记下本次时刻）。
 // now 为 nil → 取 Monotonic()。
 func (l *Loops) JobLogPruneDue(intervalSeconds float64, now *float64) bool {
@@ -385,8 +419,12 @@ func (l *Loops) pruneJobLogsForTick() storage.PruneJobLogStats {
 // 整轮一个事务：内核自己的步骤中途出错即回滚，返回零值与错误；功能包登记的周期工作（TickHooks）出错只回滚到
 // 它自己的保存点，这一轮照常提交，出错的不计入统计。作业日志清理在事务之外
 // （不占着事务做文件 IO）；事务失败时这一轮的统计整体丢弃，也不做清理。
+//
+// 事务提交之后，这一轮里内核自己改了状态的任务（租约过期、强制取消、验收超时终结）逐个交给 OnTaskChange。
 func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 	var out TickStats
+	// 这一轮里改了状态的任务：登记了 OnTaskChange 才收集（收集要为每个任务读一次所属的租户）
+	var changed []domain.TaskChange
 	err := l.inTx(ctx, func(tx pgx.Tx) error {
 		renewed, err := l.systemRenew(ctx, tx)
 		if err != nil {
@@ -454,6 +492,16 @@ func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 			} else {
 				out.DeadLettered++
 			}
+			// 被请求取消后失联的是取消；其余的是租约过期——重新排队的还没有结论，进了死信的结论是任务的状态
+			kind, conclusion := domain.ChangeLeaseExpired, (*string)(nil)
+			if cancelled {
+				kind, conclusion = domain.ChangeCancelled, py.Strp("cancelled")
+			} else if final != domain.StatusQueued {
+				conclusion = py.Strp(final)
+			}
+			if err = l.noteChangedTask(ctx, tx, &changed, r.TaskID, kind, "reaper", conclusion); err != nil {
+				return err
+			}
 		}
 
 		// 被请求取消、过了宽限期还没终结的任务（工位卡住、或没认出取消请求）：不等了，直接收回。
@@ -490,12 +538,26 @@ func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 				return err
 			}
 			out.ForcedCancelled++
+			if err = l.noteChangedTask(ctx, tx, &changed, o.TaskID, domain.ChangeCancelled, "control", py.Strp("cancelled")); err != nil {
+				return err
+			}
 		}
 
 		// 验收超过时限、或验收器连续出错达到上限的任务：显式终结为失败。两项都没有配置时
 		// 这一步什么都不做。放在 run 的推进之前——刚终结的任务这一轮就能让 run 跟着收尾。
-		if err = l.enforceVerifyLimits(ctx, tx); err != nil {
+		ended, err := l.enforceVerifyLimits(ctx, tx)
+		if err != nil {
 			return err
+		}
+		for _, e := range ended {
+			// 被请求取消的任务按取消终结；其余的终结为失败，结论是任务的状态
+			kind, conclusion := domain.ChangeFailed, py.Strp(e.Final)
+			if e.Cancelled {
+				kind, conclusion = domain.ChangeCancelled, py.Strp("cancelled")
+			}
+			if err = l.noteChangedTask(ctx, tx, &changed, e.TaskID, kind, "control", conclusion); err != nil {
+				return err
+			}
 		}
 
 		// 功能包登记的周期工作，排在内核自己的步骤之后（回收与强制取消都可能让任务进终态，构建运行的推进要在它们之后）。
@@ -529,6 +591,11 @@ func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 	})
 	if err != nil {
 		return TickStats{}, err
+	}
+	// 这一轮里内核自己改了状态的任务，提交以后逐个交给功能包：功能包自己开事务处理，出错只记日志。
+	// 事务没有提交时上面的改动都已回滚，什么都不通知
+	for _, change := range changed {
+		l.OnTaskChange(ctx, change)
 	}
 	// 作业日志过了保留期就删：保留期 0 = 不清理；放在数据库会话之外，不占着事务做文件 IO
 	if l.JobLogRetentionDays > 0 && l.JobLogPruneDue(JobLogPruneIntervalSeconds, nil) {
@@ -673,21 +740,28 @@ func scanStuckVerifications(ctx context.Context, tx pgx.Tx, sql string, values [
 	return out, rows.Err()
 }
 
+// endedVerification：一条被终结的验收中任务——终结后的状态，以及是不是按取消终结的。
+type endedVerification struct {
+	TaskID    string
+	Final     string
+	Cancelled bool
+}
+
 // enforceVerifyLimits：验收阶段的两条时限。超时的优先于连续出错的（一条任务只终结一次，原因取超时）。
-// 两个配置都为 0（不设限）时直接返回，不发出任何语句。
-func (l *Loops) enforceVerifyLimits(ctx context.Context, tx pgx.Tx) error {
+// 两个配置都为 0（不设限）时直接返回，不发出任何语句。返回这一轮里终结了的任务，按任务编号的先后。
+func (l *Loops) enforceVerifyLimits(ctx context.Context, tx pgx.Tx) ([]endedVerification, error) {
 	if l.VerifyTimeoutSeconds <= 0 && l.VerifyMaxErrors <= 0 {
-		return nil
+		return nil, nil
 	}
 	if err := l.stampVerifying(ctx, tx); err != nil {
-		return err
+		return nil, err
 	}
 	// key：任务编号 → 原因。先收集再按编号顺序处理，结果与查询返回的先后无关
 	reasons := map[string]string{}
 	if l.VerifyTimeoutSeconds > 0 {
 		timedOut, err := l.verifyingTimedOut(ctx, tx, l.VerifyTimeoutSeconds)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, r := range timedOut {
 			reasons[r.TaskID] = verifyTimeoutReason
@@ -696,7 +770,7 @@ func (l *Loops) enforceVerifyLimits(ctx context.Context, tx pgx.Tx) error {
 	if l.VerifyMaxErrors > 0 {
 		erroneous, err := l.verifyingErroneous(ctx, tx, l.VerifyMaxErrors)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, r := range erroneous {
 			if _, seen := reasons[r.TaskID]; !seen {
@@ -709,23 +783,28 @@ func (l *Loops) enforceVerifyLimits(ctx context.Context, tx pgx.Tx) error {
 		taskIDs = append(taskIDs, taskID)
 	}
 	sort.Strings(taskIDs)
+	ended := []endedVerification{}
 	for _, taskID := range taskIDs {
-		if err := l.endStuckVerification(ctx, tx, taskID, reasons[taskID]); err != nil {
-			return err
+		e, err := l.endStuckVerification(ctx, tx, taskID, reasons[taskID])
+		if err != nil {
+			return nil, err
+		}
+		if e != nil {
+			ended = append(ended, *e)
 		}
 	}
-	return nil
+	return ended, nil
 }
 
 // endStuckVerification：终结一条验收中的任务并收尾：作废审批请求、吊销任务级凭据、审计入链。
-// 终结之后才发现任务已经不在验收中（验收器刚好交付了结论）的，什么都没动，直接跳过。
-func (l *Loops) endStuckVerification(ctx context.Context, tx pgx.Tx, taskID, reason string) error {
+// 终结之后才发现任务已经不在验收中（验收器刚好交付了结论）的，什么都没动，直接跳过（返回 nil）。
+func (l *Loops) endStuckVerification(ctx context.Context, tx pgx.Tx, taskID, reason string) (*endedVerification, error) {
 	state, found, err := l.verifyingLeaseOf(ctx, tx, taskID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !found {
-		return nil
+		return nil, nil
 	}
 	errorText := VerifyTimeoutText
 	if reason == verifierErrorsReason {
@@ -735,13 +814,13 @@ func (l *Loops) endStuckVerification(ctx context.Context, tx pgx.Tx, taskID, rea
 		TaskID: taskID, WorkerID: state.LeaseOwner, FencingToken: state.FencingToken,
 	}, errorText)
 	if err != nil || final == "" {
-		return err
+		return nil, err
 	}
 	if _, err = l.cancelApprovals(ctx, tx, taskID); err != nil {
-		return err
+		return nil, err
 	}
 	if _, err = l.revokeForTask(ctx, tx, taskID, reason); err != nil {
-		return err
+		return nil, err
 	}
 	eventType := audit.TaskDeadLetter
 	if cancelled {
@@ -752,10 +831,10 @@ func (l *Loops) endStuckVerification(ctx context.Context, tx pgx.Tx, taskID, rea
 		Actor:   "control",
 		Payload: py.NewOD("final_status", final, "reason", reason, "error", errorText),
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	slog.Warn("验收中的任务被显式终结", "task_id", taskID, "reason", reason, "final_status", final)
-	return nil
+	return &endedVerification{TaskID: taskID, Final: final, Cancelled: cancelled}, nil
 }
 
 // verifyingLeaseStmt：终结之前再读一次任务此刻的租约主人与令牌（带行锁）——查询与终结之间任务可能被回收重派。
@@ -764,6 +843,13 @@ var verifyingLeaseStmt = control.MustCompile(
 		"AND lease_owner IS NOT NULL FOR UPDATE")
 
 func (l *Loops) verifyingLeaseOf(ctx context.Context, tx pgx.Tx, taskID string) (stuckVerification, bool, error) {
+	if l.deps.verifyingLeaseOf != nil {
+		return l.deps.verifyingLeaseOf(ctx, tx, taskID)
+	}
+	return readVerifyingLease(ctx, tx, taskID)
+}
+
+func readVerifyingLease(ctx context.Context, tx pgx.Tx, taskID string) (stuckVerification, bool, error) {
 	task, err := control.ParseUUID(taskID)
 	if err != nil {
 		return stuckVerification{}, false, err

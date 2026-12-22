@@ -320,7 +320,7 @@ func changeOf(taskID, tenantID string, kind ChangeKind, actor string, conclusion
 
 // changeFor：调用方手里只有任务编号时用——任务所属的租户到任务表上读一次。
 func changeFor(ctx context.Context, tx pgx.Tx, taskID string, kind ChangeKind, actor string) (TaskChange, error) {
-	tenant, err := taskTenant(ctx, tx, taskID)
+	tenant, err := scheduler.TaskTenant(ctx, tx, taskID)
 	if err != nil {
 		return TaskChange{}, err
 	}

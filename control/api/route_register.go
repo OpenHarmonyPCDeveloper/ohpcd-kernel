@@ -6,7 +6,8 @@ package api
 // 装配时由 Services.FeatureRoutes 取出、交给 Server.Routes，第一次用到路由表时并成这个进程的那一张：每条登记的路由排在
 // 它的锚点（Route.After，内核的一条路由）之后，锚点相同的按登记的先后，没写锚点的排在最后。并出来的顺序与拆分之前
 // 完全一样：内核自己的那 90 条由 TestRoutesBeforeSplit_KernelRows 拿拆分前存下的清单（testdata/routes_before_split.json，
-// 只留了属于内核的那一部分）逐条比对；并进功能包的路由之后的整张表在带 AI 的构建里比（AI 仓库根包的 before_split_test.go）。
+// 只留了属于内核的那一部分）逐条比对，拆分以后内核新加的接口（routes.go 的 kernelStatusRoutes）不比；并进功能包的路由之后
+// 的整张表在带 AI 的构建里比（AI 仓库根包的 before_split_test.go）。
 
 import (
 	"errors"

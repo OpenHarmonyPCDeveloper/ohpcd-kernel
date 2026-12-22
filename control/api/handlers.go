@@ -2,8 +2,8 @@ package api
 
 // 各条路由的业务处理：tasks / repositories / dashboard / audit / approvals / credentials / internal 在这个文件，
 // 工位侧协议（runners）在 handlers_runners.go，仓库接入（多仓接入）在 handlers_repo_access.go，门户接口（ADR-008）在
-// handlers_ci_portal.go，工位组在 handlers_worker_groups.go。CI、AI 两个功能包的处理器在各自的仓库里，
-// 经 Feature 登记（feature.go）。
+// handlers_ci_portal.go，工位组在 handlers_worker_groups.go，周期工作的健康状态在 handlers_tick_health.go。CI、AI 两个
+// 功能包的处理器在各自的仓库里，经 Feature 登记（feature.go）。
 //
 // 每个端点都是「一个会话 + 若干次服务调用」：会话即 control.InTx，正常 commit、抛错 rollback。请求体里的值原样
 // 传给服务函数（校验在服务里做）。返回的字典由 handle() 装进成功信封。
@@ -59,6 +59,10 @@ type Services struct {
 	// 接口由内核定（repos.SourceDirectAsker），实现是 CI 功能包的接入层客户端，装配时交进来；没有接线时为 nil，
 	// 这两处就不做识别。
 	SourceAsker repos.SourceDirectAsker
+
+	// TickHealth：随巡检做的周期工作的健康状态（scheduler.Loops.TickHealth），只给管理员读的状态接口（tick_health）用。
+	// 装配时接到周期循环上；周期循环没有开时接的函数照常应答（清单是空的）。不连库的测试不经装配，要用这条路由就自己交一份。
+	TickHealth func() scheduler.TickHealth
 
 	// features：功能包在接口层的登记，按登记的先后（见 feature.go）。
 	features []Feature
@@ -173,6 +177,8 @@ func NewHandlers(svc *Services) map[string]Handler {
 		"stats":         h.stats,
 		"workers":       h.workers,
 		"revoke_worker": h.revokeWorker,
+		// 周期工作的健康状态（handlers_tick_health.go）
+		"tick_health": h.tickHealth,
 		// audit
 		"verify_task_chain": h.verifyTaskChain,
 		"task_events":       h.taskEvents,

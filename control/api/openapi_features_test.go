@@ -98,7 +98,7 @@ func docCounts(doc map[string]any) (paths, operations, schemas int) {
 }
 
 // TestOpenAPIDocWithFeatures：接口文档由录下来的原文、内核的补充文件、功能包登记的部分并成（Server.openAPIDoc）。
-//   - 只登记内核时：88 条路径、114 个操作、63 个数据结构；
+//   - 只登记内核时：89 条路径、115 个操作、65 个数据结构；
 //   - 登记了样例功能包时：多出样例一登记的那一条路径（一个操作）与一个数据结构；样例二没有登记接口文档，不影响文档；
 //   - 构建的排队原因、公开的构建汇总那两条路径与作业日志接口后加的查询参数由 CI 登记的那一部分文档带进来（CI 的仓库里核对）；
 //   - 没有登记功能包的服务与只登记内核的服务给出同一份文档。
@@ -110,12 +110,12 @@ func TestOpenAPIDocWithFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("合并接口文档：%v", err)
 	}
-	if p, o, s := docCounts(jsonOf(t, "只登记内核时给出的文档", kernelOnly)); p != 88 || o != 114 || s != 63 {
-		t.Errorf("只登记内核时：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 88 / 114 / 63", p, o, s)
+	if p, o, s := docCounts(jsonOf(t, "只登记内核时给出的文档", kernelOnly)); p != 89 || o != 115 || s != 65 {
+		t.Errorf("只登记内核时：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 89 / 115 / 65", p, o, s)
 	}
 	withSample := assembledDoc(t)
-	if p, o, s := docCounts(jsonOf(t, "登记了样例功能包时给出的文档", withSample)); p != 89 || o != 115 || s != 64 {
-		t.Errorf("登记了样例功能包时：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 89 / 115 / 64", p, o, s)
+	if p, o, s := docCounts(jsonOf(t, "登记了样例功能包时给出的文档", withSample)); p != 90 || o != 116 || s != 66 {
+		t.Errorf("登记了样例功能包时：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 90 / 116 / 66", p, o, s)
 	}
 	// 没有登记接口文档的功能包不影响文档
 	var withoutDocs Services

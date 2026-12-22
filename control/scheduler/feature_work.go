@@ -23,7 +23,8 @@ type TickHook struct {
 	// Name：名字，小写的标识符（字母、数字、下划线）。它同时是这一轮统计里的键名。
 	Name string
 
-	// Run：做一轮。tx 是这一轮巡检的事务里属于这个钩子的保存点；返回值原样记进这一轮的统计。
+	// Run：做一轮。tx 是这一轮巡检的事务里属于这个钩子的保存点；返回值原样记进这一轮的统计。这一轮做成了、
+	// 但有一部分没有做到时返回 HookResult（见 tick_health.go）：值照常记进统计，没有做到的部分记进健康状态。
 	Run func(ctx context.Context, tx pgx.Tx) (any, error)
 }
 

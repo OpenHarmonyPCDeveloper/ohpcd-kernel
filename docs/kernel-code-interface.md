@@ -32,7 +32,7 @@
 | `ohpcd-kernel/control` | 配置、连接池、迁移、语句编译与执行、事务与保存点、提交后的回调、编号、完整性错误的判断、唤醒通道（`ListenWake`、`NotifyWake`）、密钥配置项的打码与启动时的核对（`SecretConfig`、`MaskConfig`、`CheckMasked`） | 用 | 用 |
 | `ohpcd-kernel/control/domain` | 错误类型、状态判断、隔离级别匹配、表达式语言、协议版本常量；登记内容的类型 `StatusDecl`、`EventTypeDecl`、`ChainOwnerDecl`、`VerdictRule`、`ConfigDecl` | 用 | 用 |
 | `ohpcd-kernel/control/api` | 接口层的公共设施：路由与登记的类型（`Route`、`Feature`、回调与接管的类型）、`Handler`、`Request`、`Param`、`Identity`、`Services`、身份（`User`、`Principal`、`Auth`、`BearerToken`）、应答与错误的格式、请求体大小限制、接口文档的合并（`MergeOpenAPI`）；给功能包的处理器用的辅助函数与类型（见下面的说明） | 用 | 用 |
-| `ohpcd-kernel/control/scheduler` | 提交与巡检；功能包登记周期工作用的类型 `TickHook`、`AfterTickHook`、`FeatureLoop`、`Every` | 用 | 用 |
+| `ohpcd-kernel/control/scheduler` | 提交与巡检；功能包登记周期工作用的类型 `TickHook`、`AfterTickHook`、`FeatureLoop`、`Every`；随巡检做的周期工作的健康状态（`HookResult`、`TickHealth`、`HookHealth`、`ErrorClassOf`、`DefaultTickHealthRounds`） | 用 | 用 |
 | `ohpcd-kernel/control/lease` | 租约；认领附加条件的登记 `RegisterClaimRule`、`ClaimRule` | 用 | 用 |
 | `ohpcd-kernel/control/credential` | 凭证；任务范围判定的类型 `ScopedSecretJudge` | 用 | 用 |
 | `ohpcd-kernel/control/audit` | 审计链与锚；审计事件名与链的归属查询的登记 `RegisterEventTypes`、`RegisterChainOwners` | 用 | 用 |
@@ -68,7 +68,7 @@
 | `BodyModels` | 这个功能包的接口用到的请求体模型；路由的请求体按类名引用它们 |
 | `ClaimConditions` | 认领的附加条件：每一段是针对任务行的 SQL 条件 |
 | `Claimed`、`Started`、`Cancel`、`Result`、`Sync`、`Notify` | 六类回调：认领之后的补充、工位报告任务开始之后的处理、取消的接管、上报结果的接管、同步处理、提交后的通知 |
-| `TickHooks`、`AfterTickHooks`、`Loops` | 三种周期工作：随巡检在同一件事务里做的、每轮巡检提交之后做的、功能包自己的循环 |
+| `TickHooks`、`AfterTickHooks`、`Loops` | 三种周期工作：随巡检在同一件事务里做的、每轮巡检提交之后做的、功能包自己的循环。随巡检做的周期工作做成了、但有一部分没有做到时，在结果里返回 `scheduler.HookResult` 说明是哪一部分，内核按「部分没做到」记进它的健康状态 |
 | `TaskStates` | 登记的任务状态与类别 |
 | `ScopedSecretJudge` | 任务范围的判定：仓库密钥、环境密钥该不该发给一个任务 |
 | `RunFacts`、`Runs` | 构建记录的读取入口：内核的公开仓库目录、匿名只读的构建页面要读构建的记录，经这两项来问 |
@@ -130,3 +130,12 @@
     「监听」一行里属于功能包的几项，类型 `SummaryItem`）、`StartupNotices`（启动时的配置告警）、`Close`（关停时收回资源）；
     字段表补上第 1 版漏写的 `Started`、`RunFacts`、`Runs`、`BodyModels`。
   - 第 1.3 节加上两个测试小件包 `control/apitest`、`control/apptest`；第 3 节的检查用例改为各仓库里现行的测试。
+- **第 2 版补记（2026-12-23）**：包清单没有变；承诺稳定的包里新增了下面这些导出内容，功能包升级内核时对照。
+  - `control/scheduler`：随巡检做的周期工作的健康状态。`HookResult`（周期工作的返回值里说明没有做到的那一部分）、
+    `TickHealth` 与 `HookHealth`（健康状态及其一行）、`(*Loops).TickHealth`（取健康状态；周期循环没有装配上时也能调，
+    给出没有行的一份）、`Loops.TickHealthRounds`（门槛，装配时取配置项 `tick_health_rounds`，缺省值
+    `DefaultTickHealthRounds`）、`ErrorClassOf` 与两个类别 `ErrorClassDatabase`、`ErrorClassOther`。管理员读它的接口是
+    `GET /v1/tick-health`，由内核提供，功能包不用登记。
+  - 2026-12-23 此前两项改动已写进上面的表里、这里补记一笔：`control/domain` 的 `TaskChange` 与几种任务改动（周期循环
+    每一轮提交以后交给功能包登记的提交后的通知）；`control` 的 `SecretConfig`、`MaskConfig`、`CheckMasked` 与
+    `control/app` 的 `SummaryItem.Env`（密钥配置项的打码与启动时的核对）。

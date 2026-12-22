@@ -227,7 +227,7 @@ func TestThereIsNoBypass(t *testing.T) {
 		"PortalJWTSecret", "AdminUsernames", "DefaultTenantID", "ApproverUsernames",
 		"ServiceTokens", "WebhookBaseURL",
 		"TaskCredentialTTLSeconds", "TaskCredentialEnforce",
-		"VerifyTimeoutSeconds", "VerifyMaxErrors", "ArtifactRetentionDays", "TaskCredentialRetentionDays"}
+		"VerifyTimeoutSeconds", "VerifyMaxErrors", "ArtifactRetentionDays", "TaskCredentialRetentionDays", "TickHealthRounds"}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("Settings 字段 = %v\nwant %v", fields, want)
 	}

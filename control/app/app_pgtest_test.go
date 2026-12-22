@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,8 +14,11 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/api"
+	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/control/scheduler"
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/pgtest"
 )
 
@@ -93,6 +97,63 @@ func TestNew_ServesProbesAndWiresServices(t *testing.T) {
 	a.Close()
 	if control.Ping(context.Background(), a.Pool) {
 		t.Error("关停后连接池应该已经关了")
+	}
+}
+
+// 装配时把取周期工作健康状态的入口接在周期循环上：周期循环没有开（loops_enabled=false）时入口照样接上，给的是没有行的
+// 一份；周期循环开着时，在装配出来的那一个周期循环上挂一项每轮出错的周期工作、手动连跑到门槛，存活、就绪两个检查照常
+// 应答（就绪只看数据库连不连得上）。管理员读这个接口、不是管理员读不到，在接口层的用例里（api 包的
+// handlers_tick_health_test.go）。
+func TestNew_WiresTickHealthAndFailingHooksKeepTheProbesAsRecorded(t *testing.T) {
+	pgtest.Open(t)
+	dbURL := os.Getenv("OHPCD_CONTROL_TEST_DB_URL")
+	probes := map[string]string{
+		"/healthz":    `{"ok":true,"service":"ohpcd-control"}`,
+		"/v1/healthz": `{"ok":true,"service":"ohpcd-control"}`,
+		"/readyz":     `{"ok":true,"db":true}`,
+	}
+
+	// 周期循环没有开：入口照样接上，没有行
+	off, err := New(context.Background(), testAppSettings(t, dbURL, appSecrets()))
+	if err != nil {
+		t.Fatalf("装配失败：%v", err)
+	}
+	defer off.Close()
+	if off.Services.TickHealth == nil {
+		t.Fatal("周期循环没有开时装配没有接上取周期工作健康状态的入口")
+	}
+	if health := off.Services.TickHealth(); len(health.Hooks) != 0 || health.Threshold != scheduler.DefaultTickHealthRounds {
+		t.Errorf("周期循环没有开时健康状态是 %+v；应没有行、门槛 %d", health, scheduler.DefaultTickHealthRounds)
+	}
+
+	// 周期循环开着（只装配、不启动：没有别的协程在跑，这一段里手动跑）
+	withLoops := appSecrets()
+	withLoops["LOOPS_ENABLED"] = "true"
+	a, err := New(context.Background(), testAppSettings(t, dbURL, withLoops))
+	if err != nil {
+		t.Fatalf("周期循环开着时装配失败：%v", err)
+	}
+	defer a.Close()
+	if a.loops == nil {
+		t.Fatal("周期循环的开关打开时应有周期循环")
+	}
+	a.loops.TickHooks = []scheduler.TickHook{{Name: "budget_patrol", Run: func(context.Context, pgx.Tx) (any, error) {
+		return nil, errors.New("模型网关连不上")
+	}}}
+	for range scheduler.DefaultTickHealthRounds {
+		if _, err := a.loops.Tick(context.Background(), true); err != nil {
+			t.Fatalf("周期工作出错不该让这一轮没有提交：%v", err)
+		}
+	}
+	health := a.Services.TickHealth()
+	if len(health.Hooks) != 1 || !health.Hooks[0].Reached || health.Hooks[0].ErrorClass != scheduler.ErrorClassOther {
+		t.Errorf("连续 %d 轮出错以后健康状态是 %+v；应只有一行、类别 other、已达到门槛", scheduler.DefaultTickHealthRounds, health.Hooks)
+	}
+	for path, want := range probes {
+		if rec := get(t, a.Handler(), path); rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Errorf("周期工作连续出错时 GET %s：状态 %d，正文 %q；要 200 / %s（探针不随周期工作的健康状态变）",
+				path, rec.Code, rec.Body.String(), want)
+		}
 	}
 }
 

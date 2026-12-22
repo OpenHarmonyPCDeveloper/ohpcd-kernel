@@ -400,11 +400,11 @@ func TestMergedOpenAPI(t *testing.T) {
 	}
 	// 合并后的数 = 原文 + 补充文件新加的：中台驾驶舱里属于内核的接口，以及 ADR-008 的门户接口
 	// （12 条路径、15 个操作、13 个数据结构）与 ADR-009 的仓库访问令牌（2 条路径、5 个操作、3 个数据结构），
-	// 再加上构建排队原因（1 条路径、1 个操作，数据结构写在操作里），以及改最低隔离级别
-	// （1 条路径、1 个操作、1 个数据结构）。AI 的接口（25 条路径、29 个操作、25 个数据结构）全部由 AI 功能包登记
-	// （aifeature/openapi.json），不在这里。
-	if len(mergedPaths.Keys) != 88 || len(mergedOps) != 114 || len(mergedSchemas.Keys) != 63 {
-		t.Errorf("合并后：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 88 / 114 / 63",
+	// 再加上构建排队原因（1 条路径、1 个操作，数据结构写在操作里），改最低隔离级别
+	// （1 条路径、1 个操作、1 个数据结构），以及周期工作的健康状态（1 条路径、1 个操作、2 个数据结构）。
+	// AI 的接口（25 条路径、29 个操作、25 个数据结构）全部由 AI 功能包登记（aifeature/openapi.json），不在这里。
+	if len(mergedPaths.Keys) != 89 || len(mergedOps) != 115 || len(mergedSchemas.Keys) != 65 {
+		t.Errorf("合并后：路径 %d 条、操作 %d 个、数据结构 %d 个；应为 89 / 115 / 65",
 			len(mergedPaths.Keys), len(mergedOps), len(mergedSchemas.Keys))
 	}
 	// 原文里的都在、次序不变，新路径排在后面

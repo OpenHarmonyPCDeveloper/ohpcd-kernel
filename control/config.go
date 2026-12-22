@@ -130,7 +130,7 @@ type Settings struct {
 	// 都不启用，出问题时靠它立刻回退。
 	TaskCredentialEnforce bool
 
-	// 下面四项排在最后。
+	// 下面五项排在最后。
 
 	// VerifyTimeoutSeconds：验收阶段的时限（秒；配置项 verify_timeout_seconds，缺省 3600）。任务进入验收中之后
 	// 超过这么久还没结论，控制面的周期循环把它显式终结为失败（dead_letter，原因「验收超时」），不重试。
@@ -150,6 +150,9 @@ type Settings struct {
 	// 截止到哪个时间）。0 = 不清理；任务级凭据的总开关（task_credential_enforce）关闭、或周期循环没开
 	// （loops_enabled 为 false）时同样不清理。
 	TaskCredentialRetentionDays int
+	// TickHealthRounds：随巡检做的周期工作连续多少轮没有完全成功，就在周期工作的健康状态里算达到了显示的门槛
+	// （配置项 tick_health_rounds，缺省 3；按缺省的 45 秒一轮约 2 分 15 秒）。管理员经 GET /v1/tick-health 看。
+	TickHealthRounds int
 }
 
 // LoadSettings：进程内单例配置。首次调用即校验——配置错误在启动时炸，不在第一个请求时。
@@ -193,6 +196,7 @@ func SettingsFromEnv(lookup func(key string) (string, bool)) (*Settings, error) 
 		VerifyMaxErrors:             5,
 		ArtifactRetentionDays:       30,
 		TaskCredentialRetentionDays: 30,
+		TickHealthRounds:            3, // scheduler.DefaultTickHealthRounds（这里不能 import scheduler 包）
 	}
 	var errs []string
 	raw := make(map[string]string, 24)
@@ -263,6 +267,8 @@ func SettingsFromEnv(lookup func(key string) (string, bool)) (*Settings, error) 
 		{"verify_max_errors", 0, 1000, &s.VerifyMaxErrors},
 		{"artifact_retention_days", 0, 3650, &s.ArtifactRetentionDays},
 		{"task_credential_retention_days", 0, 3650, &s.TaskCredentialRetentionDays},
+		// 周期工作的健康状态的门槛：至少 1 轮
+		{"tick_health_rounds", 1, 1000, &s.TickHealthRounds},
 	} {
 		v, ok := get(f.field)
 		if !ok {
@@ -495,7 +501,7 @@ func (s Settings) redacted() string {
 		"PortalJWTSecret:%s AdminUsernames:%s DefaultTenantID:%s ApproverUsernames:%s "+
 		"ServiceTokens:%s WebhookBaseURL:%s "+
 		"TaskCredentialTTLSeconds:%d TaskCredentialEnforce:%t "+
-		"VerifyTimeoutSeconds:%d VerifyMaxErrors:%d ArtifactRetentionDays:%d TaskCredentialRetentionDays:%d}",
+		"VerifyTimeoutSeconds:%d VerifyMaxErrors:%d ArtifactRetentionDays:%d TaskCredentialRetentionDays:%d TickHealthRounds:%d}",
 		s.Env, s.Port, redactURL(s.DBURL), s.LogLevel, s.LeaseTTLSeconds, s.HeartbeatIntervalSeconds,
 		s.ReaperIntervalSeconds, s.WorkerTokenMaxLineageDays, s.CancelGraceSeconds, s.LoopsEnabled, s.AnchorIntervalSeconds,
 		s.VerifierIntervalSeconds, s.ArtifactDir, s.JobLogMaxBytes, s.JobLogRetentionDays, masked(s.JWTSecret),
@@ -503,7 +509,7 @@ func (s Settings) redacted() string {
 		masked(s.InternalToken), masked(s.PortalJWTSecret), s.AdminUsernames, opt(s.DefaultTenantID),
 		s.ApproverUsernames, tokens, s.WebhookBaseURL,
 		s.TaskCredentialTTLSeconds, s.TaskCredentialEnforce,
-		s.VerifyTimeoutSeconds, s.VerifyMaxErrors, s.ArtifactRetentionDays, s.TaskCredentialRetentionDays)
+		s.VerifyTimeoutSeconds, s.VerifyMaxErrors, s.ArtifactRetentionDays, s.TaskCredentialRetentionDays, s.TickHealthRounds)
 }
 
 // redactURL：把 DSN 里的口令换成星号（`postgresql://u:p@h/db` → `postgresql://u:***@h/db`）。

@@ -764,6 +764,90 @@
             "type": "integer"
           }
         }
+      },
+      "TickHealthOut": {
+        "type": "object",
+        "description": "随巡检做的周期工作的健康状态。只记在内存里，进程重启以后从头数。",
+        "properties": {
+          "threshold": {
+            "type": "integer",
+            "description": "门槛：一项周期工作连续没有完全成功的轮数到了这个数就算达到（配置项 tick_health_rounds）。"
+          },
+          "started_at": {
+            "type": "string",
+            "description": "进程的启动时刻（ISO 8601，UTC）。"
+          },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TickHookHealthOut"
+            },
+            "description": "每一项随巡检做的周期工作一行，按登记的先后。周期循环没有开时是空数组。"
+          }
+        }
+      },
+      "TickHookHealthOut": {
+        "type": "object",
+        "description": "一项随巡检做的周期工作从上一次完全成功以后算起的状态。",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "周期工作的名字。"
+          },
+          "not_successful": {
+            "type": "integer",
+            "description": "连续没有完全成功的轮数（errors 与 partial 之和）。"
+          },
+          "errors": {
+            "type": "integer",
+            "description": "其中出错的轮数。"
+          },
+          "partial": {
+            "type": "integer",
+            "description": "其中做成了、但有一部分没有做到的轮数。"
+          },
+          "error_class": {
+            "description": "最近一次出错归成的类别：database（数据库）、other（其它）；不带出错的原文。没有出过错时为 null。",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "database",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_part": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最近一次说明的没有做到的那一部分（周期工作自己起的名字）；没有说明过时为 null。"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "上一次完全成功的时刻（ISO 8601，UTC）；进程启动以来还没有成功过时为 null。"
+          },
+          "reached": {
+            "type": "boolean",
+            "description": "连续没有完全成功的轮数达到了门槛。"
+          }
+        }
       }
     }
   },
@@ -932,6 +1016,79 @@
                     "error"
                   ],
                   "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/tick-health": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Tick Health",
+        "description": "Go 版独有（拆分以后新加）。权限：只许管理员。\n\n随巡检做的周期工作的健康状态：每一项一行，按登记的先后。每一行是从上一次完全成功以后算起连续没有完全成功的轮数（出错的、部分没做到的分开记）、最近一次出错归成的类别（database 或 other，不带出错的原文）、最近一次没有做到的部分、上一次完全成功的时刻、是否达到了显示的门槛。只记在内存里，进程重启以后从头数，所以带进程的启动时刻。周期工作出错不让服务变成不就绪；周期循环没有开（loops_enabled 为 false）时清单是空的。",
+        "operationId": "tick_health_v1_tick_health_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": true,
+            "description": "身份令牌，写法 `Bearer <令牌>`。只认管理员；不是管理员的登录用户是 403。",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "周期工作的健康状态。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TickHealthOut"
+                    },
+                    "error": {
+                      "type": "null"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data",
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "没带身份或身份无效：`auth_required`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "身份不是管理员：`forbidden`。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }

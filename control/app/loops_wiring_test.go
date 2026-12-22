@@ -205,3 +205,24 @@ func TestPeriodicLoops_CredentialCleanupFollowsTheTaskCredentialSwitch(t *testin
 		}
 	}
 }
+
+// 周期工作的健康状态的门槛（配置项 tick_health_rounds）原样接到周期循环：没有设时是缺省的 3，配成几就是几。
+func TestPeriodicLoops_TickHealthThresholdFollowsSettings(t *testing.T) {
+	for _, c := range []struct {
+		rounds string
+		want   int
+	}{{"", scheduler.DefaultTickHealthRounds}, {"5", 5}} {
+		extra := map[string]string{"LOOPS_ENABLED": "true"}
+		if c.rounds != "" {
+			extra["TICK_HEALTH_ROUNDS"] = c.rounds
+		}
+		settings := testAppSettings(t, "postgresql://unused.invalid/none", extra)
+		l := periodicLoops(nil, settings, bareServices(), nil)
+		if l == nil {
+			t.Fatalf("tick_health_rounds 配成 %q：没有建出周期循环", c.rounds)
+		}
+		if l.TickHealthRounds != c.want {
+			t.Errorf("tick_health_rounds 配成 %q：周期循环拿到的门槛应是 %d，得到 %d", c.rounds, c.want, l.TickHealthRounds)
+		}
+	}
+}

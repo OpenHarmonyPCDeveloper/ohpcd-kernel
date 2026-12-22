@@ -315,6 +315,10 @@ var routeTable = []*route{
 	{name: "workers", portal: true, path: "/v1/workers", methods: []string{"GET"}, inSchema: Documented,
 		deps:        []string{"require_admin"},
 		queryParams: []Param{OptStr("tenant_id"), QLimit(200, 1, 1000), QOffset()}},
+	// 周期工作的健康状态（拆分以后新加，不在路由金样里；登记在下面的 kernelStatusRoutes）：各项随巡检做的周期工作
+	// 连续出错的情况。与工位列表一样只许管理员——它写的是平台层面各功能包的周期工作，不按用户隔离
+	{name: "tick_health", portal: true, path: "/v1/tick-health", methods: []string{"GET"}, inSchema: Documented,
+		deps: []string{"require_admin"}},
 	{name: "revoke_worker", portal: true, path: "/v1/workers/{worker_id}/revoke", methods: []string{"POST"}, inSchema: Documented,
 		deps:       []string{"require_admin"},
 		pathParams: []Param{PathParam("worker_id")},
@@ -589,6 +593,17 @@ var serviceOnlyRoutes = map[string]bool{
 
 // isServiceOnlyRoute：这条路由是不是上面名单里的内部接口。
 func isServiceOnlyRoute(rt *route) bool { return serviceOnlyRoutes[rt.name] }
+
+// kernelStatusRoutes：拆分以后内核新加的、只许管理员用的接口（按端点名）。它们不在路由金样里，面向的是管理员而不是
+// 机器，路径不能放进 aiPrefix 下面，所以不能标 goOnly；golden_routes_test.go 据此把它们从「与金样一致」的比对里排除，
+// 并核对三条规矩（鉴权依赖只有 require_admin、路径在 /v1/ 下面而不在 aiPrefix 下面、进接口文档的补充文件）；
+// route_register_test.go 比对拆分前的清单时同样跳过它们。名单之外的新路由想走这条路，必须先在这里登记。
+var kernelStatusRoutes = map[string]bool{
+	"tick_health": true,
+}
+
+// isKernelStatusRoute：这条路由是不是上面名单里的接口。
+func isKernelStatusRoute(rt *route) bool { return kernelStatusRoutes[rt.name] }
 
 // isGoOnlyRoute：这条路由是不是带 goOnly 标记的（不在路由金样里）。与金样一致的那些比对（路由表回放、接口文档
 // 页的条数）把它排除在外。判定的依据是每条路由上显式写的 goOnly 标记，不按条数排除；回放测试另外断言

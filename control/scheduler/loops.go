@@ -78,7 +78,12 @@ type Loops struct {
 
 	// TickHooks：功能包登记的周期工作——随巡检、在同一件事务里做，按登记的先后，排在内核自己的步骤之后。
 	// 每个钩子包在各自的保存点里：出错只回滚到保存点、记日志，这一轮里其余的步骤照常提交（设计文档 6.2）。
+	// 每一轮的情形记进健康状态（见 tick_health.go），管理员经状态接口读。
 	TickHooks []TickHook
+
+	// TickHealthRounds：settings.tick_health_rounds——一项随巡检做的周期工作连续没有完全成功的轮数到了这个数，就达到了
+	// 显示的门槛。0 = 缺省值（DefaultTickHealthRounds）。
+	TickHealthRounds int
 
 	// AfterTickHooks：功能包登记的周期工作——巡检之后、自己开事务做，按登记的先后。每一轮巡检的事务提交之后
 	// 逐个做，各开一个事务；一个出错只记日志，不影响后面的。任务树的收口属于这一种：它先锁任务树再锁任务行，
@@ -108,6 +113,11 @@ type Loops struct {
 	lastAnchor         *float64
 	lastJobLogPrune    *float64
 	lastRetentionPrune *float64
+
+	// healthMu 保护 health（各项随巡检做的周期工作从上一次完全成功以后算起的几个数，键是周期工作的名字，
+	// 见 tick_health.go）：Tick 在一轮结束时写，TickHealth 在接口层读。
+	healthMu sync.Mutex
+	health   map[string]*hookHealthState
 }
 
 // loopsDeps：Tick 经手的别的模块的函数与事务入口，测试可以直接换成桩。每一项 nil = 真函数。
@@ -421,10 +431,15 @@ func (l *Loops) pruneJobLogsForTick() storage.PruneJobLogStats {
 // （不占着事务做文件 IO）；事务失败时这一轮的统计整体丢弃，也不做清理。
 //
 // 事务提交之后，这一轮里内核自己改了状态的任务（租约过期、强制取消、验收超时终结）逐个交给 OnTaskChange。
+//
+// 一轮结束（事务提交了，或者没有提交就出错了）以后，各项随巡检做的周期工作这一轮的情形记进健康状态（tick_health.go）：
+// 出错的、部分没做到的分开记；事务没有提交的一轮对每一项都算出错。
 func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 	var out TickStats
 	// 这一轮里改了状态的任务：登记了 OnTaskChange 才收集（收集要为每个任务读一次所属的租户）
 	var changed []domain.TaskChange
+	// 随巡检做的周期工作在这一轮各自的情形：事务里收集，提交以后记进健康状态（noteRound）
+	outcomes := make([]hookOutcome, 0, len(l.TickHooks))
 	err := l.inTx(ctx, func(tx pgx.Tx) error {
 		renewed, err := l.systemRenew(ctx, tx)
 		if err != nil {
@@ -564,14 +579,16 @@ func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 		// 每个包在各自的保存点里：出错只回滚到保存点、记日志，这一轮里其余的步骤照常提交。
 		// 进程要停了（ctx 已取消）就不再往下做：整轮回滚，错误交给常驻循环
 		for _, h := range l.TickHooks {
-			value, err := l.tickHook(ctx, tx, h)
+			value, missing, err := l.tickHook(ctx, tx, h)
 			if err != nil {
 				if ctx.Err() != nil {
 					return err
 				}
 				slog.Error("control-plane tick hook failed", "hook", h.Name, "err", err)
+				outcomes = append(outcomes, hookOutcome{errored: true, class: ErrorClassOf(err)})
 				continue
 			}
+			outcomes = append(outcomes, hookOutcome{missing: missing})
 			out.Hooks = append(out.Hooks, HookStat{Name: h.Name, Value: value})
 		}
 
@@ -590,8 +607,13 @@ func (l *Loops) Tick(ctx context.Context, forceAnchor bool) (TickStats, error) {
 		return nil
 	})
 	if err != nil {
+		// 这一轮的事务没有提交：随巡检做的周期工作都按出错的轮记（进程要停了的那一轮不算）
+		if ctx.Err() == nil {
+			l.noteRound(nil, err)
+		}
 		return TickStats{}, err
 	}
+	l.noteRound(outcomes, nil)
 	// 这一轮里内核自己改了状态的任务，提交以后逐个交给功能包：功能包自己开事务处理，出错只记日志。
 	// 事务没有提交时上面的改动都已回滚，什么都不通知
 	for _, change := range changed {
@@ -1194,21 +1216,23 @@ func (l *Loops) Run(ctx context.Context) error {
 }
 
 // tickHook：做一次随巡检的周期工作，包在保存点里。钩子出错、保存点开不了或收不了，都只回滚到保存点，错误带回给
-// 调用方（错误里带钩子的名字）；成功时返回钩子的结果。
-func (l *Loops) tickHook(ctx context.Context, tx pgx.Tx, h TickHook) (any, error) {
-	var value any
-	err := l.savepoint(ctx, tx, func(sp pgx.Tx) error {
+// 调用方（错误里带钩子的名字）；成功时返回钩子的结果，以及它在这一轮的结果里说明的没有做到的部分（HookResult；
+// 没有说明时为空）。
+func (l *Loops) tickHook(ctx context.Context, tx pgx.Tx, h TickHook) (value any, missing string, err error) {
+	var raw any
+	err = l.savepoint(ctx, tx, func(sp pgx.Tx) error {
 		v, err := h.Run(ctx, sp)
 		if err != nil {
 			return err
 		}
-		value = v
+		raw = v
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("周期工作 %s：%w", h.Name, err)
+		return nil, "", fmt.Errorf("周期工作 %s：%w", h.Name, err)
 	}
-	return value, nil
+	value, missing = hookValue(raw)
+	return value, missing, nil
 }
 
 // afterTick：功能包登记的「巡检之后、自己开事务做」的周期工作。每轮巡检的事务提交之后逐个做，各开一个事务；

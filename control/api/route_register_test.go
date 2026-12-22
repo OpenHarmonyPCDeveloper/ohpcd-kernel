@@ -2,9 +2,10 @@ package api
 
 // 路由按登记装配的核对（不连库）。实现见 route_register.go。
 //
-//   - 内核自己的路由表与拆分之前存下的那一张逐条相同：固定数据 testdata/routes_before_split.json 是拆分之前录下的清单里
-//     属于内核的那 90 条（接口文档三页加 87 条；方法、路径、名字、各个标记、身份依赖、请求体上限、各类参数与请求体、
-//     相对顺序）。功能包登记的路由并进来之后的整张表，在带 AI 的构建里与拆分之前比（ohpcd-ai 仓库的 before_split_test.go）；
+//   - 内核自己的路由表里拆分之前就有的那些与拆分之前存下的那一张逐条相同：固定数据 testdata/routes_before_split.json 是
+//     拆分之前录下的清单里属于内核的那 90 条（接口文档三页加 87 条；方法、路径、名字、各个标记、身份依赖、请求体上限、
+//     各类参数与请求体、相对顺序）。拆分以后内核新加的接口（routes.go 的 kernelStatusRoutes）不在这份清单里，不比。
+//     功能包登记的路由并进来之后的整张表，在带 AI 的构建里与拆分之前比（ohpcd-ai 仓库的 before_split_test.go）；
 //   - 登记的时候核对出的装配错误。
 //
 // 不连库的测试自己拼服务对象或服务器时用这里最后面的两个辅助函数，路由表才是装配之后的那一张。
@@ -159,29 +160,35 @@ func storedRoutes(t *testing.T) []string {
 	return lines
 }
 
-// kernelRowsOf：内核自己的路由表（接口文档开着）按固定数据的各项写出来，每条规范成按键排序的 JSON。
+// kernelRowsOf：内核自己的路由表（接口文档开着）里拆分之前就有的那一些，按固定数据的各项写出来，每条规范成按键排序的 JSON。
+// 拆分以后新加的接口（kernelStatusRoutes，见 routes.go）不在拆分前的清单里，跳过。
 func kernelRowsOf(t *testing.T) []string {
 	t.Helper()
 	table := (&Server{DocsEnabled: true}).routes()
-	out := make([]string, len(table))
-	for i, rt := range table {
+	out := make([]string, 0, len(table))
+	i := 0
+	for _, rt := range table {
+		if isKernelStatusRoute(rt) {
+			continue
+		}
 		row := routeRowOf(i, rt)
+		i++
 		row.Index = 0
 		raw, err := json.Marshal(row)
 		if err != nil {
 			t.Fatalf("第 %d 条（%s）写不出 JSON：%v", i, rt.path, err)
 		}
-		out[i] = canonicalJSON(t, raw)
+		out = append(out, canonicalJSON(t, raw))
 	}
 	return out
 }
 
-// TestRoutesBeforeSplit_KernelOnly：不登记功能包时路由表只有内核自己的那一张——文档三页加 87 条，没有 /v1/runs/、
-// /v1/ai/ 下面与 CI 的仓库接口，也没有 CI 与 AI 的工位侧任务级接口。
+// TestRoutesBeforeSplit_KernelOnly：不登记功能包时路由表只有内核自己的那一张——文档三页加 88 条（其中 1 条是拆分以后
+// 新加的周期工作的健康状态），没有 /v1/runs/、/v1/ai/ 下面与 CI 的仓库接口，也没有 CI 与 AI 的工位侧任务级接口。
 func TestRoutesBeforeSplit_KernelOnly(t *testing.T) {
 	srv := &Server{DocsEnabled: true}
-	if n := len(srv.routes()); n != 90 {
-		t.Fatalf("内核的路由表有 %d 条，应为 90 条（文档三页加 87 条）", n)
+	if n := len(srv.routes()); n != 91 {
+		t.Fatalf("内核的路由表有 %d 条，应为 91 条（文档三页加 88 条）", n)
 	}
 	for _, rt := range srv.routes() {
 		for _, prefix := range []string{"/v1/runs", "/v1/ai/"} {
@@ -195,10 +202,10 @@ func TestRoutesBeforeSplit_KernelOnly(t *testing.T) {
 			}
 		}
 	}
-	// 处理器表里没有文档三页与三个探针（它们不经处理器表）：87 条里的 84 条
+	// 处理器表里没有文档三页与三个探针（它们不经处理器表）：88 条里的 85 条
 	handlers := NewHandlers(&Services{})
-	if n := len(handlers); n != 84 {
-		t.Errorf("内核的处理器有 %d 个，应为 84 个", n)
+	if n := len(handlers); n != 85 {
+		t.Errorf("内核的处理器有 %d 个，应为 85 个", n)
 	}
 }
 

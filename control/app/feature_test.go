@@ -409,7 +409,7 @@ func TestMigrationSets_FollowTheRegistration(t *testing.T) {
 	}
 }
 
-// 内核的配置只读内核自己的配置项（control.SettingsFromEnv 一共读 31 个不同的环境变量）；功能包登记的配置项由功能包自己读，
+// 内核的配置只读内核自己的配置项（control.SettingsFromEnv 一共读 32 个不同的环境变量）；功能包登记的配置项由功能包自己读，
 // 不在其中。个数变了要同步改这里。
 func TestKernelConfig_NamesMatchWhatTheSettingsRead(t *testing.T) {
 	kernel := []string{
@@ -418,7 +418,7 @@ func TestKernelConfig_NamesMatchWhatTheSettingsRead(t *testing.T) {
 		"HEARTBEAT_INTERVAL_SECONDS", "INTERNAL_TOKEN", "JOB_LOG_MAX_BYTES", "JOB_LOG_RETENTION_DAYS", "JWT_SECRET",
 		"LEASE_TTL_SECONDS", "LOG_LEVEL", "LOOPS_ENABLED", "PORT", "PORTAL_JWT_SECRET", "REAPER_INTERVAL_SECONDS",
 		"SERVICE_TOKENS", "TASK_CREDENTIAL_ENFORCE", "TASK_CREDENTIAL_RETENTION_DAYS", "TASK_CREDENTIAL_TTL_SECONDS",
-		"VERIFIER_INTERVAL_SECONDS", "VERIFY_MAX_ERRORS", "VERIFY_TIMEOUT_SECONDS", "WEBHOOK_BASE_URL",
+		"TICK_HEALTH_ROUNDS", "VERIFIER_INTERVAL_SECONDS", "VERIFY_MAX_ERRORS", "VERIFY_TIMEOUT_SECONDS", "WEBHOOK_BASE_URL",
 		"WORKER_TOKEN_MAX_LINEAGE_DAYS",
 	}
 	var read []string

@@ -109,3 +109,27 @@ func TestVerifyAndRetentionRejectBadValues(t *testing.T) {
 		}
 	}
 }
+
+// 周期工作的健康状态的门槛（配置项 tick_health_rounds）：缺省 3（按缺省的 45 秒一轮约 2 分 15 秒），可以改成别的轮数；
+// 至少 1 轮、至多 1000 轮，超出范围或不是整数都报错。缺省值在 config.go 里写的是字面值（control 包不能引用
+// scheduler 包），与 scheduler.DefaultTickHealthRounds 是否一致在 scheduler 包的测试里核对。
+func TestTickHealthRoundsDefaultOverrideAndBounds(t *testing.T) {
+	s := wantOK(t, nil)
+	if s.TickHealthRounds != 3 {
+		t.Errorf("TickHealthRounds 缺省 = %d, want 3", s.TickHealthRounds)
+	}
+	s = wantOK(t, map[string]string{"OHPCD_CONTROL_TICK_HEALTH_ROUNDS": "5"})
+	if s.TickHealthRounds != 5 {
+		t.Errorf("没有读到环境变量：TickHealthRounds = %d, want 5", s.TickHealthRounds)
+	}
+	for _, bad := range []string{"0", "-1", "abc", "1.5", "", "1001"} {
+		ce := configErr(t, map[string]string{"OHPCD_CONTROL_TICK_HEALTH_ROUNDS": bad})
+		if len(ce.Errors) != 1 {
+			t.Errorf("tick_health_rounds=%q: errors = %q, want 1 条", bad, ce.Errors)
+			continue
+		}
+		if want := "tick_health_rounds: "; len(ce.Errors[0]) < len(want) || ce.Errors[0][:len(want)] != want {
+			t.Errorf("tick_health_rounds=%q: 报错 = %q, 应当以 %q 开头", bad, ce.Errors[0], want)
+		}
+	}
+}

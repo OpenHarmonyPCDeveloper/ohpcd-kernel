@@ -311,7 +311,10 @@ func TestGoldenRoutes_Table(t *testing.T) {
 	// 只认服务令牌的内部接口（接入层按仓库取平台访问令牌，ADR-009）金样里也没有：路径不能放进 aiPrefix 下面，
 	// 不能标 goOnly；按名单认出来（routes.go 的 serviceOnlyRoutes），另核对三条规矩（assertServiceOnlyRoute），
 	// 同样从与金样的比对里排除。
-	goOnly, protocol11, protocol12, ciPortal, serviceOnly := 0, 0, 0, 0, 0
+	//
+	// 拆分以后内核新加的、只许管理员用的接口（周期工作的健康状态）金样里同样没有：按名单认出来（routes.go 的
+	// kernelStatusRoutes），另核对三条规矩（assertKernelStatusRoute），同样从与金样的比对里排除。
+	goOnly, protocol11, protocol12, ciPortal, serviceOnly, kernelStatus := 0, 0, 0, 0, 0, 0
 	goOnlyDocumented := 0 // 其中进接口文档的条数（进的是 Go 版的补充文件，见 openapi_overlay.go）
 	for _, rt := range table {
 		switch {
@@ -335,6 +338,9 @@ func TestGoldenRoutes_Table(t *testing.T) {
 		case isServiceOnlyRoute(rt):
 			serviceOnly++
 			assertServiceOnlyRoute(t, rt)
+		case isKernelStatusRoute(rt):
+			kernelStatus++
+			assertKernelStatusRoute(t, rt)
 		case strings.HasPrefix(rt.path, aiPrefix):
 			t.Errorf("路由 %s 在 %s 下面，却没有标成 Go 版独有（goOnly）", rt.path, aiPrefix)
 		}
@@ -348,9 +354,12 @@ func TestGoldenRoutes_Table(t *testing.T) {
 	if ciPortal != len(ciPortalRoutes) {
 		t.Errorf("路由表里 ADR-008 的门户接口有 %d 条，名单（ciPortalRoutes）里有 %d 条", ciPortal, len(ciPortalRoutes))
 	}
-	mirrored := make([]*route, 0, len(table)-goOnly-protocol11-protocol12-ciPortal-serviceOnly)
+	if kernelStatus != len(kernelStatusRoutes) {
+		t.Errorf("路由表里拆分以后新加的管理接口有 %d 条，名单（kernelStatusRoutes）里有 %d 条", kernelStatus, len(kernelStatusRoutes))
+	}
+	mirrored := make([]*route, 0, len(table)-goOnly-protocol11-protocol12-ciPortal-serviceOnly-kernelStatus)
 	for _, rt := range table {
-		if !isGoOnlyRoute(rt) && !isWorkerOnlyRoute(rt) && !isCIPortalRoute(rt) && !isServiceOnlyRoute(rt) {
+		if !isGoOnlyRoute(rt) && !isWorkerOnlyRoute(rt) && !isCIPortalRoute(rt) && !isServiceOnlyRoute(rt) && !isKernelStatusRoute(rt) {
 			mirrored = append(mirrored, rt)
 		}
 	}
@@ -510,8 +519,9 @@ func TestGoldenRoutes_Table(t *testing.T) {
 		t.Fatalf("合并后的接口文档不是合法 JSON: %v", err)
 	}
 	var fromFullTable []string
-	var goOnlyOps []string   // 路由表里 Go 版独有的路由，按路由表的次序
-	var ciPortalOps []string // 路由表里 ADR-008 的门户接口，按路由表的次序（排在 Go 版独有的那些后面）
+	var goOnlyOps []string       // 路由表里 Go 版独有的路由，按路由表的次序
+	var ciPortalOps []string     // 路由表里 ADR-008 的门户接口，按路由表的次序（排在 Go 版独有的那些后面）
+	var kernelStatusOps []string // 路由表里拆分以后新加的管理接口，按路由表的次序（排在门户接口的前面：补充文件里它先写）
 	for _, rt := range full {
 		if rt.inSchema {
 			for _, m := range rt.methods {
@@ -526,6 +536,11 @@ func TestGoldenRoutes_Table(t *testing.T) {
 		if isCIPortalRoute(rt) {
 			for _, m := range rt.methods {
 				ciPortalOps = append(ciPortalOps, m+" "+rt.path)
+			}
+		}
+		if isKernelStatusRoute(rt) {
+			for _, m := range rt.methods {
+				kernelStatusOps = append(kernelStatusOps, m+" "+rt.path)
 			}
 		}
 	}
@@ -559,9 +574,11 @@ func TestGoldenRoutes_Table(t *testing.T) {
 		t.Errorf("Go 版独有的路由有 %d 条，进接口文档的有 %d 条", goOnly, goOnlyDocumented)
 	}
 	// 合并后比原文多出来的恰好是内核的补充部分与功能包登记的部分里的那些接口（一条不多、一条不少），次序也相同：
-	// 内核的在前（按路由表的次序），功能包登记的在后（AI 的路由，按路由表的次序）
-	if !sameStrings(added, append(append([]string{}, ciPortalOps...), goOnlyOps...)) {
-		t.Errorf("合并后的文档比原文多出来的接口，与路由表里门户接口加 Go 版独有的路由不一致：\n文档 %v\n路由表 %v %v", added, ciPortalOps, goOnlyOps)
+	// 内核的在前（按补充文件的次序：拆分以后新加的管理接口、ADR-008 的门户接口，各自按路由表的次序），功能包登记的在后
+	// （AI 的路由，按路由表的次序）
+	if want := slices.Concat(kernelStatusOps, ciPortalOps, goOnlyOps); !sameStrings(added, want) {
+		t.Errorf("合并后的文档比原文多出来的接口，与路由表里新加的管理接口、门户接口加 Go 版独有的路由不一致：\n文档 %v\n路由表 %v %v %v",
+			added, kernelStatusOps, ciPortalOps, goOnlyOps)
 	}
 	// 参数的名字也对着路由表核。Go 版独有的路由与门户接口没有金样可对：补充文件里写的路径参数、查询参数的名字要与
 	// 路由表相同（必填与否、缺省值、上下限按处理器的实现写，这里不比）。金样里有的路由只核金样里没有的那几个
@@ -587,7 +604,7 @@ func TestGoldenRoutes_Table(t *testing.T) {
 				}
 			}
 		}
-		if !isGoOnlyRoute(rt) && !isCIPortalRoute(rt) {
+		if !isGoOnlyRoute(rt) && !isCIPortalRoute(rt) && !isKernelStatusRoute(rt) {
 			for _, p := range rt.queryParams[len(rt.queryParams)-min(rt.newQuery, len(rt.queryParams)):] {
 				if !slices.Contains(docQuery, p.Name) {
 					t.Errorf("%s：Go 版后来加的查询参数 %s 没写进接口文档（文档里是 %v）", rt.path, p.Name, docQuery)
@@ -632,6 +649,21 @@ func assertCIPortalRoute(t *testing.T, rt *route) {
 	}
 	if !rt.inSchema || rt.goOnly || rt.plain {
 		t.Errorf("门户接口 %s：inSchema=%v goOnly=%v plain=%v（应为真、假、假）", rt.path, rt.inSchema, rt.goOnly, rt.plain)
+	}
+}
+
+// assertKernelStatusRoute：拆分以后内核新加的、只许管理员用的接口（金样里没有，见 routes.go 的 kernelStatusRoutes）的三条
+// 规矩——鉴权依赖只有 require_admin，路径在 /v1/ 下面而不在 aiPrefix 下面，进接口文档（补充文件）。
+func assertKernelStatusRoute(t *testing.T, rt *route) {
+	t.Helper()
+	if !sameStrings(rt.deps, []string{"require_admin"}) {
+		t.Errorf("拆分以后新加的管理接口 %s 的鉴权依赖是 %v，应为 [require_admin]", rt.path, rt.deps)
+	}
+	if !strings.HasPrefix(rt.path, "/v1/") || strings.HasPrefix(rt.path, aiPrefix) {
+		t.Errorf("拆分以后新加的管理接口 %s 不在 /v1/ 下面，或者在 %s 下面", rt.path, aiPrefix)
+	}
+	if !rt.inSchema || rt.goOnly || rt.plain {
+		t.Errorf("拆分以后新加的管理接口 %s：inSchema=%v goOnly=%v plain=%v（应为真、假、假）", rt.path, rt.inSchema, rt.goOnly, rt.plain)
 	}
 }
 

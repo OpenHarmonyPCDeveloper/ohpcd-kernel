@@ -174,6 +174,9 @@ func New(ctx context.Context, settings *control.Settings, features ...FeatureFun
 		Server:   NewServer(svc),
 	}
 	a.loops = periodicLoops(pool, settings, svc, registered)
+	// 周期工作的健康状态：接口层经服务对象读周期循环记的数。周期循环没有开时 a.loops 是 nil，接上的函数照样应答
+	// （那时没有随巡检做的周期工作在跑，清单是空的）
+	svc.TickHealth = a.loops.TickHealth
 	if a.loops != nil {
 		if err := a.loops.Validate(); err != nil {
 			closeFeatures(registered)
@@ -455,6 +458,8 @@ func loops(pool *pgxpool.Pool, settings *control.Settings, svc *api.Services, fe
 		// 任务级凭据的总开关关着时也不清理（这张表原样留着）
 		CredentialRetentionDays: settings.TaskCredentialRetentionDays,
 		TaskCredentialEnforce:   settings.TaskCredentialEnforce,
+		// 周期工作的健康状态的门槛：一项随巡检做的周期工作连续没有完全成功的轮数到了这个数就算达到显示的门槛
+		TickHealthRounds: settings.TickHealthRounds,
 	}
 	for _, f := range features {
 		l.TickHooks = append(l.TickHooks, f.TickHooks...)

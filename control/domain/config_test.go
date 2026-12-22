@@ -79,3 +79,19 @@ func TestRegisterConfigRejects(t *testing.T) {
 		t.Errorf("登记失败后 %s 不该登记给任何人，实际 %q", pair[0].Env, owner)
 	}
 }
+
+// 按名字取登记的声明：登记过的给出它的声明（是不是密钥随声明）；没登记过的名字、内核自己的配置项没有。
+func TestConfigDeclOf(t *testing.T) {
+	secret := ConfigDecl{Env: "OHPCD_TEST_CFG_SECRET", Sensitive: true}
+	if err := RegisterConfig("cfgtest", []ConfigDecl{secret}); err != nil {
+		t.Fatalf("登记配置项失败：%v", err)
+	}
+	if got, ok := ConfigDeclOf(secret.Env); !ok || got != secret || !got.Sensitive {
+		t.Errorf("ConfigDeclOf(%s) 得到 (%+v, %t)，应为 (%+v, true)", secret.Env, got, ok, secret)
+	}
+	for _, env := range []string{"OHPCD_TEST_CFG_NEVER", "OHPCD_CONTROL_JWT_SECRET", ""} {
+		if d, ok := ConfigDeclOf(env); ok {
+			t.Errorf("ConfigDeclOf(%q) 不该有声明，得到 (%+v, true)", env, d)
+		}
+	}
+}

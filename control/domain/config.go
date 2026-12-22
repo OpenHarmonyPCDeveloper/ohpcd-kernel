@@ -10,14 +10,16 @@ import (
 // （RegisterConfig）。这个类型放在这里而不是配置包里，理由同任务状态的登记（StatusDecl）：功能包的登记内容不引用内核的
 // 业务包。
 //
-// 现在读配置项的只有内核的配置（control.Settings），它按 Python 版录下来的配置字段一一读取；功能包用到的项在这里
-// 声明归属、是否必填、是不是密钥。内核按这些声明读取、校验与打码的做法还没有做（docs/kernel-code-interface.md 的 K15）。
+// 读配置项的代码各归各：内核的配置（control.Settings）读内核自己的项，功能包读自己在这里声明的项（取值用 control.Lookup），
+// 必填与否由功能包自己的 CheckConfig 校验。内核按这里的声明打码（control.SecretConfig、control.MaskConfig、
+// control.CheckMasked）：打印配置项的值时，声明为密钥的项换成星号；进程启动时核对每一个声明为密钥的项的值没有出现在
+// 启动摘要与启动告警里，出现了就不启动。
 type ConfigDecl struct {
 	// Env：环境变量的全名：以 OHPCD_ 开头，后面是大写字母、数字、下划线。
 	Env string
-	// Required：必须设置。没有设置时进程不启动。
+	// Required：必须设置。没有设置时进程不启动（功能包在自己的 CheckConfig 里校验并报错）。
 	Required bool
-	// Sensitive：值是密钥。日志与打印配置时不显示它的值。
+	// Sensitive：值是密钥。内核按它打码与核对（见上面的说明）；功能包自己打日志、报错时也不打印它的值。
 	Sensitive bool
 }
 
@@ -26,8 +28,8 @@ var (
 	configEnvName = regexp.MustCompile(`^OHPCD_[A-Z][A-Z0-9_]*$`)
 	// configOwnerOf：功能包登记的配置项归哪个功能包。内核自己的配置项不在这张表里。
 	configOwnerOf = map[string]string{}
-	// configDeclOf：功能包登记的配置项声明，按登记的内容。
-	configDeclOf = map[string]ConfigDecl{}
+	// configDecls：功能包登记的配置项声明，按登记的内容。
+	configDecls = map[string]ConfigDecl{}
 	// featureConfigs：功能包登记的配置项，按登记的先后。
 	featureConfigs []string
 )
@@ -54,7 +56,7 @@ func RegisterConfig(owner string, decls []ConfigDecl) error {
 			return fmt.Errorf("配置项 %s 在 %s 的登记里写了两遍、声明不同", d.Env, owner)
 		case seen && knownOwner != owner:
 			return fmt.Errorf("配置项 %s 已经登记给 %s，%s 不能再登记", d.Env, knownOwner, owner)
-		case seen && configDeclOf[d.Env] != d:
+		case seen && configDecls[d.Env] != d:
 			return fmt.Errorf("配置项 %s 已经登记过，%s 要改它的声明（必填与否、是不是密钥）", d.Env, owner)
 		}
 		earlier[d.Env] = d
@@ -64,9 +66,17 @@ func RegisterConfig(owner string, decls []ConfigDecl) error {
 			featureConfigs = append(featureConfigs, d.Env)
 		}
 		configOwnerOf[d.Env] = owner
-		configDeclOf[d.Env] = d
+		configDecls[d.Env] = d
 	}
 	return nil
+}
+
+// ConfigDeclOf：一个功能包登记的配置项的声明。内核自己的配置项（与没登记过的名字）返回 false。
+func ConfigDeclOf(env string) (ConfigDecl, bool) {
+	configMu.RLock()
+	defer configMu.RUnlock()
+	d, ok := configDecls[env]
+	return d, ok
 }
 
 // ConfigOwner：登记了这个配置项的功能包；内核自己的配置项（与没登记过的名字）返回空串。
@@ -82,7 +92,7 @@ func FeatureConfigs() []ConfigDecl {
 	defer configMu.RUnlock()
 	out := make([]ConfigDecl, 0, len(featureConfigs))
 	for _, env := range featureConfigs {
-		out = append(out, configDeclOf[env])
+		out = append(out, configDecls[env])
 	}
 	return out
 }

@@ -65,6 +65,10 @@ func (a *App) LoopsEnabled() bool { return a.loops != nil }
 type SummaryItem struct {
 	Name  string
 	Value string
+	// Env：这一项的值取自哪个配置项（环境变量的全名）。写了它、而那个配置项登记为密钥（domain.ConfigDecl.Sensitive）时，
+	// 内核在拼摘要时把值换成星号。写的是「开没开」这类状态文字的项不要写 Env。不写 Env 时内核不改动值，但启动时同样核对
+	// 摘要与启动告警里没有出现任何密钥配置项的值（checkSummariesMasked）。
+	Env string
 }
 
 // SummaryLine：启动摘要的两种输出——配置自检（--check）的那一行，与服务启动时「监听」的那一行。功能包各登记几项
@@ -77,6 +81,7 @@ const (
 )
 
 // FeatureSummary：启动摘要里属于功能包的几项，按登记的先后拼成「 名字=值 …」（每项前面带一个空格）；没有就是空串。
+// 写了 Env、取值来自密钥配置项的项，值换成星号（control.MaskConfig）。
 func (a *App) FeatureSummary(line SummaryLine) string {
 	var b strings.Builder
 	for _, f := range a.features {
@@ -85,7 +90,7 @@ func (a *App) FeatureSummary(line SummaryLine) string {
 			items = f.ListenSummary
 		}
 		for _, item := range items {
-			b.WriteString(" " + item.Name + "=" + item.Value)
+			b.WriteString(" " + item.Name + "=" + control.MaskConfig(item.Env, item.Value))
 		}
 	}
 	return b.String()
@@ -126,6 +131,12 @@ func New(ctx context.Context, settings *control.Settings, features ...FeatureFun
 	// 登记出来的周期工作留给周期循环。登记到一半出错时，已经登记的功能包自己建的资源在这里收回
 	registered, err := registerFeatures(svc, features)
 	if err != nil {
+		closeFeatures(registered)
+		pool.Close()
+		return nil, err
+	}
+	// 启动摘要与启动告警里不能出现任何密钥配置项的值（配置自检、监听两行里属于功能包的部分在这里拼）：出现了就不启动
+	if err := checkSummariesMasked(settings, registered, control.Lookup()); err != nil {
 		closeFeatures(registered)
 		pool.Close()
 		return nil, err
@@ -190,6 +201,31 @@ func ensureDefaultTenant(ctx context.Context, pool *pgxpool.Pool, tenantID strin
 		_, err := reg.EnsureConfiguredTenant(ctx, tx, tenantID)
 		return err
 	})
+}
+
+// checkSummariesMasked：启动时的核对（control.CheckMasked）——内核配置的回显、配置自检与监听两行摘要里属于功能包的部分、
+// 功能包登记的启动告警里，不能出现任何一个密钥配置项的值。问题按 *control.ConfigError 报，写明是哪一段、哪个配置项，
+// 不写值。lookup 读配置项现在的值（装配时用 control.Lookup；测试给一份）。
+func checkSummariesMasked(settings *control.Settings, features []Feature, lookup func(string) (string, bool)) error {
+	if settings == nil {
+		return nil
+	}
+	a := &App{Settings: settings, features: features}
+	for _, part := range []struct {
+		where string
+		line  SummaryLine
+	}{
+		{"配置自检的摘要", SummaryCheck},
+		{"监听的摘要", SummaryListen},
+	} {
+		if err := control.CheckMasked(part.where, a.FeatureSummary(part.line), lookup); err != nil {
+			return err
+		}
+	}
+	if err := control.CheckMasked("启动告警", strings.Join(a.StartupNotices(), "\n"), lookup); err != nil {
+		return err
+	}
+	return control.CheckMasked("内核配置的回显", settings.String(), lookup)
 }
 
 // registerFeatures：逐个登记功能包——按给出的先后（先登记的排在前面）。登记的内容与校验见 feature.go；一个登记不上

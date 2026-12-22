@@ -129,12 +129,13 @@ type Feature struct {
 	// （api.RegisterBodyModels）：类名不能与内核的或别的功能包的重名。
 	BodyModels []*pydvalid.Model
 
-	// CheckSummary：配置自检（control --check）那一行里属于这个功能包的几项，按给出的先后接在内核的几项后面
-	// （名字=值；值在登记时算好，敏感的值不放进摘要）。
+	// CheckSummary：配置自检（control --check）那一行里属于这个功能包的几项，按给出的先后接在内核的几项后面（名字=值）。
+	// 值取自密钥配置项的项写上 SummaryItem 的 Env，内核拼摘要时把值换成星号；其余的项只放开没开、数值这类不敏感的内容。
+	// 启动时内核核对摘要与启动告警里没有出现任何密钥配置项的值，出现了进程不启动。
 	CheckSummary []SummaryItem
-	// ListenSummary：服务启动时「监听」那一行里属于这个功能包的几项，接法同 CheckSummary。
+	// ListenSummary：服务启动时「监听」那一行里属于这个功能包的几项，接法与打码的规矩同 CheckSummary。
 	ListenSummary []SummaryItem
-	// StartupNotices：启动时的配置告警，按给出的先后；只告警，不拒绝启动。
+	// StartupNotices：启动时的配置告警，按给出的先后；只告警，不拒绝启动（里面不能有密钥配置项的值，见 CheckSummary）。
 	StartupNotices []string
 
 	// Close：关停时收回功能包自己建的资源（出站客户端的空闲连接等）。内核在关闭连接池之前、按登记的倒序调用；

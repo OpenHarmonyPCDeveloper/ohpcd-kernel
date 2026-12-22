@@ -28,8 +28,8 @@
 
 | 包 | 内容 | CI | AI |
 |---|---|:-:|:-:|
-| `ohpcd-kernel/control/app` | 装配的入口与功能包的登记：登记的类型 `Feature`（字段见下面的表）、登记函数的类型 `FeatureFunc`、配置自检与启动时「监听」一行里属于功能包的几项（`SummaryItem`）。装配本身——读配置、建服务与路由、登记、迁移清单、给单独运行的验收程序登记规则——只给发行入口用 | 用 | 用 |
-| `ohpcd-kernel/control` | 配置、连接池、迁移、语句编译与执行、事务与保存点、提交后的回调、编号、完整性错误的判断、唤醒通道（`ListenWake`、`NotifyWake`） | 用 | 用 |
+| `ohpcd-kernel/control/app` | 装配的入口与功能包的登记：登记的类型 `Feature`（字段见下面的表）、登记函数的类型 `FeatureFunc`、配置自检与启动时「监听」一行里属于功能包的几项（`SummaryItem`；值取自密钥配置项的项写上 `Env`，内核拼摘要时打码）。装配本身——读配置、建服务与路由、登记、迁移清单、给单独运行的验收程序登记规则——只给发行入口用 | 用 | 用 |
+| `ohpcd-kernel/control` | 配置、连接池、迁移、语句编译与执行、事务与保存点、提交后的回调、编号、完整性错误的判断、唤醒通道（`ListenWake`、`NotifyWake`）、密钥配置项的打码与启动时的核对（`SecretConfig`、`MaskConfig`、`CheckMasked`） | 用 | 用 |
 | `ohpcd-kernel/control/domain` | 错误类型、状态判断、隔离级别匹配、表达式语言、协议版本常量；登记内容的类型 `StatusDecl`、`EventTypeDecl`、`ChainOwnerDecl`、`VerdictRule`、`ConfigDecl` | 用 | 用 |
 | `ohpcd-kernel/control/api` | 接口层的公共设施：路由与登记的类型（`Route`、`Feature`、回调与接管的类型）、`Handler`、`Request`、`Param`、`Identity`、`Services`、身份（`User`、`Principal`、`Auth`、`BearerToken`）、应答与错误的格式、请求体大小限制、接口文档的合并（`MergeOpenAPI`）；给功能包的处理器用的辅助函数与类型（见下面的说明） | 用 | 用 |
 | `ohpcd-kernel/control/scheduler` | 提交与巡检；功能包登记周期工作用的类型 `TickHook`、`AfterTickHook`、`FeatureLoop`、`Every` | 用 | 用 |

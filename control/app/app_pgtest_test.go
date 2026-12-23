@@ -138,7 +138,7 @@ func TestNew_WiresTickHealthAndFailingHooksKeepTheProbesAsRecorded(t *testing.T)
 		t.Fatal("周期循环的开关打开时应有周期循环")
 	}
 	a.loops.TickHooks = []scheduler.TickHook{{Name: "budget_patrol", Run: func(context.Context, pgx.Tx) (any, error) {
-		return nil, errors.New("模型网关连不上")
+		return nil, errors.New("周期工作自己的逻辑出错了")
 	}}}
 	for range scheduler.DefaultTickHealthRounds {
 		if _, err := a.loops.Tick(context.Background(), true); err != nil {

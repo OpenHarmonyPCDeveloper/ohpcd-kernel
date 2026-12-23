@@ -1,8 +1,9 @@
 package scheduler
 
-// 随巡检做的周期工作的健康状态（tick_health.go）的测试，不连库：两种出错各三种情形（连续 3 轮时显示、不到 3 轮时不显示、
-// 中间成功了一轮就清零）、出错的与部分没做到的合起来达到门槛、事务没有提交的一轮对每一项都算出错、门槛取配置、写出来的
-// 对象、进程要停了的那一轮不记、出错的归类。连库的那一条在 tick_health_pg_test.go。
+// 随巡检做的周期工作的健康状态（tick_health.go）的测试，不连库：归「其它」的两种出错各三种情形（连续 3 轮时显示、不到
+// 3 轮时不显示、中间成功了一轮就清零）、预算巡检在模型网关连不上时说明金额没有刷新到（按「部分没做到」记，出错的轮数
+// 不变）、出错的与部分没做到的合起来达到门槛、事务没有提交的一轮对每一项都算出错、门槛取配置、写出来的对象、进程要停了
+// 的那一轮不记、出错的归类。连库的那一条在 tick_health_pg_test.go。
 
 import (
 	"context"
@@ -20,10 +21,12 @@ import (
 	"github.com/OpenHarmonyPCDeveloper/ohpcd-kernel/py"
 )
 
-// 测试里用的几种出错：模型网关连不上（拨号被拒）、模型网关应答不成功、数据库拒绝语句。
+// 测试里用的几种出错：功能包调用的外部服务连不上（网络出错，拨号被拒）、外部服务应答不成功、数据库拒绝语句。模型网关
+// 连不上时预算巡检不出错，而是在返回值里说明金额没有刷新到——那一种见
+// TestTickHealth_ABudgetPatrolThatCouldNotRefreshAmountsCountsAsPartial。
 var (
-	gatewayUnreachable  = &url.Error{Op: "Post", URL: "http://model-gateway.invalid/v1/chat/completions", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}
-	gatewayUnsuccessful = errors.New("模型网关的应答不是 200：503")
+	serviceUnreachable  = &url.Error{Op: "Post", URL: "http://feature-service.invalid/v1/things", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}
+	serviceUnsuccessful = errors.New("外部服务的应答不是 200：503")
 	databaseRejected    = &pgconn.PgError{Code: "40001", Message: "deadlock detected"}
 )
 
@@ -117,13 +120,13 @@ func checkRow(t *testing.T, l *Loops, name string, want wantRow) {
 	}
 }
 
-// 两种出错——模型网关连不上、模型网关应答不成功——各三种情形：连续 3 轮时显示；不到 3 轮时不显示；中间成功了一轮就清零。
-// 这两种出错都归「其它」。
-func TestTickHealth_GatewayErrors(t *testing.T) {
+// 归「其它」的两种出错——外部服务连不上、外部服务应答不成功——各三种情形：连续 3 轮时显示；不到 3 轮时不显示；中间
+// 成功了一轮就清零。
+func TestTickHealth_ErrorsOutsideTheDatabase(t *testing.T) {
 	for _, c := range []struct {
 		what string
 		err  error
-	}{{"模型网关连不上", gatewayUnreachable}, {"模型网关应答不成功", gatewayUnsuccessful}} {
+	}{{"外部服务连不上", serviceUnreachable}, {"外部服务应答不成功", serviceUnsuccessful}} {
 		t.Run(c.what, func(t *testing.T) {
 			l, _ := healthLoops(failingHook("budget_patrol", c.err))
 			runRound(t, l)
@@ -188,10 +191,30 @@ func TestTickHealth_AHookThatSkippedPartOfItsWorkCountsAsPartial(t *testing.T) {
 	checkRow(t, l, "budget_patrol", wantRow{success: &at})
 }
 
+// 预算巡检在模型网关连不上时的返回值（AI 功能包的做法）：巡检做了，被熔断的任务数照常给出，金额没有刷新到的任务在
+// 返回值里说明。内核按「部分没做到」记——出错的轮数不变、没有类别；同样三种情形：连续 3 轮时显示；不到 3 轮时不显示；
+// 模型网关恢复、这一项完全成功的一轮以后清零。
+func TestTickHealth_ABudgetPatrolThatCouldNotRefreshAmountsCountsAsPartial(t *testing.T) {
+	const notRefreshed = "1 个任务的金额没有从模型网关刷新到，按库里已有的金额判定"
+	l, _ := healthLoops(partialHook("budget_patrol", 0, notRefreshed))
+	runRound(t, l)
+	runRound(t, l)
+	// 连续 2 轮：不到门槛，不显示；出错的轮数是 0
+	checkRow(t, l, "budget_patrol", wantRow{notSuccessful: 2, partial: 2, missing: notRefreshed})
+	runRound(t, l)
+	// 连续 3 轮：达到门槛
+	checkRow(t, l, "budget_patrol", wantRow{notSuccessful: 3, partial: 3, missing: notRefreshed, reached: true})
+	// 模型网关恢复，这一项完全成功：清零
+	l.TickHooks[0] = doneHook("budget_patrol", 0)
+	runRound(t, l)
+	at := cancelTestNow
+	checkRow(t, l, "budget_patrol", wantRow{success: &at})
+}
+
 // 出错的轮数与部分没做到的轮数合起来达到门槛：出错 2 轮、部分没做到 1 轮，连续 3 轮——显示。类别是最近一次出错的，
 // 没做到的部分是最近一次说明的。
 func TestTickHealth_ErrorsAndPartialRoundsTogetherReachTheThreshold(t *testing.T) {
-	l, _ := healthLoops(failingHook("budget_patrol", gatewayUnsuccessful))
+	l, _ := healthLoops(failingHook("budget_patrol", serviceUnsuccessful))
 	runRound(t, l)
 	l.TickHooks[0] = partialHook("budget_patrol", 1, "金额刷新")
 	runRound(t, l)
@@ -203,7 +226,7 @@ func TestTickHealth_ErrorsAndPartialRoundsTogetherReachTheThreshold(t *testing.T
 
 // 这一轮的事务没有提交：每一项都按出错的轮记——周期工作自己没出错也一样（它做过的工作回滚了）；类别取这一轮出错的类别。
 func TestTickHealth_ARoundThatDidNotCommitCountsAsAnErrorForEveryHook(t *testing.T) {
-	l, p := healthLoops(doneHook("budget_patrol", 1), failingHook("runs", gatewayUnsuccessful))
+	l, p := healthLoops(doneHook("budget_patrol", 1), failingHook("runs", serviceUnsuccessful))
 	runRound(t, l)
 	at := cancelTestNow
 	checkRow(t, l, "budget_patrol", wantRow{success: &at})
@@ -227,7 +250,7 @@ func TestTickHealth_ARoundThatDidNotCommitCountsAsAnErrorForEveryHook(t *testing
 
 // 门槛取配置：配成 5 时连续 3 轮不显示、5 轮才显示；没有配置（0 或负数）时用缺省的 3；配成 1 时出错一轮就显示。
 func TestTickHealth_ThresholdFollowsTheSetting(t *testing.T) {
-	l, _ := healthLoops(failingHook("budget_patrol", gatewayUnsuccessful))
+	l, _ := healthLoops(failingHook("budget_patrol", serviceUnsuccessful))
 	l.TickHealthRounds = 5
 	for range 3 {
 		runRound(t, l)
@@ -314,8 +337,8 @@ func TestErrorClassOf(t *testing.T) {
 		{"提交时回滚", pgx.ErrTxCommitRollback, ErrorClassDatabase},
 		{"事务已经关闭（包了一层）", fmt.Errorf("推进构建运行：%w", pgx.ErrTxClosed), ErrorClassDatabase},
 		{"数据库拒绝语句（包了一层）", fmt.Errorf("保存：%w", databaseRejected), ErrorClassDatabase},
-		{"模型网关连不上", gatewayUnreachable, ErrorClassOther},
-		{"模型网关应答不成功", gatewayUnsuccessful, ErrorClassOther},
+		{"外部服务连不上（网络出错）", serviceUnreachable, ErrorClassOther},
+		{"外部服务应答不成功", serviceUnsuccessful, ErrorClassOther},
 	} {
 		if got := ErrorClassOf(c.err); got != c.want {
 			t.Errorf("%s：归到 %q，应为 %q", c.what, got, c.want)
@@ -357,7 +380,7 @@ func TestDefaultTickHealthRoundsMatchesTheConfigDefault(t *testing.T) {
 	if settings.TickHealthRounds != DefaultTickHealthRounds {
 		t.Errorf("配置里的缺省门槛是 %d，本包的 DefaultTickHealthRounds 是 %d", settings.TickHealthRounds, DefaultTickHealthRounds)
 	}
-	l, _ := healthLoops(failingHook("budget_patrol", gatewayUnsuccessful))
+	l, _ := healthLoops(failingHook("budget_patrol", serviceUnsuccessful))
 	l.TickHealthRounds = settings.TickHealthRounds
 	for range DefaultTickHealthRounds {
 		runRound(t, l)

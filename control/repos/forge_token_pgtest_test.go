@@ -6,6 +6,7 @@ package repos
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -447,4 +448,45 @@ func TestService_ForgeTokenForIngressLookupRules(t *testing.T) {
 	// 批准之后：同一枚令牌转到仓库名下，带上了仓库编号
 	decided := e.pgDecide(requestID, true, nil)
 	e.ftLookup("atomgit", "ohpcd/pending", pgText(pgVal(e, decided, "repo_id")), reqTokenA)
+}
+
+// TestService_ForgeTokenForGitHubRepository：平台名填 github 的仓库，令牌怎么存、怎么取与 AtomGit 的仓库是同一条路——
+// 接入申请附带的令牌在审批之前接入层按 github 与仓库名取得到（不带仓库编号），按 atomgit 取不到；批准之后转到仓库
+// 名下、带上仓库编号；同名仓库在两个平台上各有各的令牌，互不串；在仓库上替换之后接入层取到新的。夹具里的令牌值
+// 不是 GitHub 上真实令牌的样子。
+func TestService_ForgeTokenForGitHubRepository(t *testing.T) {
+	e := newPGEnv(t)
+	alice := "alice"
+	req := e.pgRequest(CreateRequestInput{
+		Provider: "GitHub", FullName: "octo/hello", TermDays: json.Number("30"), RequestedBy: alice,
+	})
+	requestID := pgText(pgVal(e, req, "request_id"))
+	e.ftLookup("github", "octo/hello", nil, "")
+
+	// 申请附带的令牌：平台与仓库名不分大小写；平台不同取不到
+	e.ftSetRequestOK(alice, requestID, reqTokenA)
+	e.ftLookup("github", "octo/hello", nil, reqTokenA)
+	e.ftLookup(" GitHub ", " Octo/Hello ", nil, reqTokenA)
+	e.ftLookup("atomgit", "octo/hello", nil, "")
+	e.ftWantEncrypted("repo_access_request_tokens", reqTokenA)
+
+	// 批准：转到仓库名下，带上仓库编号
+	approved := e.pgDecide(requestID, true, nil)
+	rid := pgText(pgVal(e, approved, "repo_id"))
+	if e.pgCount("repo_access_request_tokens") != 0 || e.pgCount("repo_forge_tokens") != 1 {
+		t.Fatal("批准之后令牌应当只在仓库那一行")
+	}
+	e.ftLookup("github", "octo/hello", rid, reqTokenA)
+	e.ftLookup("atomgit", "octo/hello", nil, "")
+
+	// 同名仓库在 AtomGit 上另有一条登记、有自己的令牌：两个平台各存各的
+	other := e.pgConnect(alice, "octo/hello")
+	e.ftSetRepoOK(other, repoToken, nil)
+	e.ftLookup("atomgit", "octo/hello", other, repoToken)
+	e.ftLookup("github", "octo/hello", rid, reqTokenA)
+
+	// 在 GitHub 的仓库上替换：接入层取到新的
+	e.ftSetRepoOK(rid, reqTokenB, nil)
+	e.ftLookup("github", "octo/hello", rid, reqTokenB)
+	e.ftLookup("atomgit", "octo/hello", other, repoToken)
 }

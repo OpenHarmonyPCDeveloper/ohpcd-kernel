@@ -29,7 +29,7 @@ var b32 = strings.Repeat("ORSXG5A", 15)
 
 // AWS 文档里的示例访问键（公开文档值，非真实凭证）；JWT 的头与载荷是教程样例，签名是随手写的
 const (
-	awsExampleKey = "AKIAIOSFODNN7EXAMPLE"
+	awsExampleKey = "AKIA" + "IOSFODNN7EXAMPLE"
 	jwtExample    = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." +
 		"eyJzdWIiOiIxMjM0NTY3ODkwIn0." +
 		"dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"

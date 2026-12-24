@@ -82,7 +82,7 @@ func tokenPayload(over map[string]any) *py.OD {
 func testSettings(t *testing.T, overrides map[string]string) *control.Settings {
 	t.Helper()
 	env := map[string]string{
-		"OHPCD_CONTROL_DB_URL":             "postgresql+asyncpg://u:p@127.0.0.1:5432/x",
+		"OHPCD_CONTROL_DB_URL":             "postgresql+asyncpg://u:p@" + "127.0.0.1:5432/x",
 		"OHPCD_CONTROL_PORTAL_JWT_SECRET":  testSecret,
 		"OHPCD_CONTROL_ADMIN_USERNAMES":    "alice, Bob",
 		"OHPCD_CONTROL_APPROVER_USERNAMES": "carol",

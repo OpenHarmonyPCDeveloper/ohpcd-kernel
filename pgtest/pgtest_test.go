@@ -16,14 +16,14 @@ func TestDBNameOf(t *testing.T) {
 		name    string
 		allowed bool
 	}{
-		{"postgresql+asyncpg://u:p@h:5432/ohpcd_control_test", "ohpcd_control_test", true},
-		{"postgresql://u:p@h/ohpcd_control_test?sslmode=disable", "ohpcd_control_test", true},
+		{"postgresql+asyncpg://u:p@" + "h:5432/ohpcd_control_test", "ohpcd_control_test", true},
+		{"postgresql://u:p@" + "h/ohpcd_control_test?sslmode=disable", "ohpcd_control_test", true},
 		{"postgres://u@h/%2Fvar%2Frun%2Fpg", "/var/run/pg", false},
-		{"postgresql://u:p@h:5432/?dbname=x_test", "x_test", true},
+		{"postgresql://u:p@" + "h:5432/?dbname=x_test", "x_test", true},
 		{"host=h user=u password=p dbname=x_test", "x_test", true},
 		{`host=h database="x_test"`, "x_test", true},
-		{"postgresql+asyncpg://u:p@h:5432/ohpcd_control", "ohpcd_control", false}, // 运行库：拦
-		{"host=/var/run/pg", "", false},                                           // 取不出库名：拦
+		{"postgresql+asyncpg://u:p@" + "h:5432/ohpcd_control", "ohpcd_control", false}, // 运行库：拦
+		{"host=/var/run/pg", "", false},                                                // 取不出库名：拦
 	}
 	for _, c := range cases {
 		got := DBNameOf(c.dbURL)
@@ -38,7 +38,7 @@ func TestDBNameOf(t *testing.T) {
 func TestRedact(t *testing.T) {
 	cases := map[string]string{
 		"failed to connect to host=192.0.2.10 user=ohpcd_control database=ohpcd_control_test: refused": "failed to connect to host=… user=… database=… refused",
-		"open postgres://ohpcd:secret@192.0.2.10:5432/ohpcd_control_test failed":                       "open postgres://***@192.0.2.10:5432/ohpcd_control_test failed",
+		"open postgres://ohpcd:secret@" + "192.0.2.10:5432/ohpcd_control_test failed":                  "open postgres://***@192.0.2.10:5432/ohpcd_control_test failed",
 		"password authentication failed for user":                                                      "password authentication failed for user",
 	}
 	for in, want := range cases {

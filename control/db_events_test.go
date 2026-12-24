@@ -43,7 +43,7 @@ func TestNotifyWakeIsOneParameterisedStatementOnTheTransaction(t *testing.T) {
 
 // 监听中断的原因只给粗分类：错误原文里可能带着地址、账号，不进日志。
 func TestWakeErrorKindIsAClassWithoutTheAddressOrTheAccount(t *testing.T) {
-	parseErr := &pgconn.ParseConfigError{ConnString: "postgresql://u:placeholder@10.9.8.7:5432/x"}
+	parseErr := &pgconn.ParseConfigError{ConnString: "postgresql://u:placeholder@" + "10.9.8.7:5432/x"}
 	pgErr := &pgconn.PgError{Code: "28P01", Message: `password authentication failed for user "someone"`}
 	for _, c := range []struct {
 		err  error

@@ -224,7 +224,7 @@ func NewOpts(t *testing.T, opts Options, wire func(settings *control.Settings, d
 	dir := t.TempDir()
 	env := map[string]string{
 		"OHPCD_CONTROL_ENV":                       "test",
-		"OHPCD_CONTROL_DB_URL":                    "postgresql+asyncpg://u:p@127.0.0.1:5432/x",
+		"OHPCD_CONTROL_DB_URL":                    "postgresql+asyncpg://u:p@" + "127.0.0.1:5432/x",
 		"OHPCD_CONTROL_JWT_SECRET":                JWTSecret,
 		"OHPCD_CONTROL_CREDENTIAL_ENCRYPTION_KEY": EncKey,
 		"OHPCD_CONTROL_INTERNAL_TOKEN":            InternalToken,

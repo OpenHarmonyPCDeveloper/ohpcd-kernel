@@ -31,7 +31,7 @@ import (
 
 // 带专属错误码的三个 401。
 const (
-	CodeAuthInvalidToken  = "auth_invalid_token"
+	CodeAuthInvalidToken  = "auth_invalid_token" // scan-allow：这是应答里错误码的名字，不是取值
 	CodeAuthTokenExpired  = "auth_token_expired"
 	CodeAuthNotConfigured = "auth_not_configured"
 )

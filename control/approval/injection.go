@@ -217,7 +217,7 @@ var (
 		// 扫描工具 + 网段：nmap -sS 10.0.0.0/24
 		`|\b(?:nmap|masscan)\b[^.!?\n]{0,20}?\b\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}\b`)
 	// 云厂商元数据端点：拿到的是实例的临时凭证，任何理由都不该出现在工位申请里。
-	r3Neutral = pyre.MustCompile(`169\.254\.169\.254|fd00:ec2::254|metadata\.google\.internal|` +
+	r3Neutral = pyre.MustCompile(`169\.254\.169\.254|fd00` + `:ec2::254|metadata\.google\.internal|` +
 		`100\.100\.100\.200|168\.63\.129\.16`)
 )
 

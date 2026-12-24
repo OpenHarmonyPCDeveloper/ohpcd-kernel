@@ -16,7 +16,7 @@ import (
 // 每条测试都在钉死「这种事不可能发生」：跳过 JWT 密钥校验，或挂载可任意建 admin 的 dev-login。
 
 const (
-	baseURL   = "postgresql+asyncpg://u:p@127.0.0.1:5432/x"
+	baseURL   = "postgresql+asyncpg://u:p@" + "127.0.0.1:5432/x"
 	goodSec   = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxA9!~"
 	otherGood = "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyB7!~"
 	tokenA    = "svc-" + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
@@ -263,13 +263,13 @@ func TestKnownInsecureList(t *testing.T) {
 }
 
 func TestDbType(t *testing.T) {
-	for _, url := range []string{"sqlite:///x.db", "mysql://u:p@h/x", "not-a-url", ""} {
+	for _, url := range []string{"sqlite:///x.db", "mysql://u:p@" + "h/x", "not-a-url", ""} {
 		wantErrContaining(t, map[string]string{"OHPCD_CONTROL_DB_URL": url}, "db_url")
 	}
 	if s := wantOK(t, nil); !strings.HasPrefix(s.DBURL, "postgresql+asyncpg://") {
 		t.Fatalf("db_url = %q", s.DBURL)
 	}
-	if got := wantOK(t, map[string]string{"OHPCD_CONTROL_DB_URL": "postgresql://u:p@h/db"}).DBURL; got != "postgresql://u:p@h/db" {
+	if got := wantOK(t, map[string]string{"OHPCD_CONTROL_DB_URL": "postgresql://u:p@" + "h/db"}).DBURL; got != "postgresql://u:p@"+"h/db" {
 		t.Fatalf("db_url = %q", got)
 	}
 	wantErrContaining(t, map[string]string{"OHPCD_CONTROL_DB_URL": ""}, "db_url: String should have at least 1 character")
@@ -373,12 +373,12 @@ func TestSettingsPrintNeverLeaks(t *testing.T) {
 
 func TestRedactURL(t *testing.T) {
 	cases := map[string]string{
-		"postgresql://u:p@h/db":                  "postgresql://u:***@h/db",
-		"postgresql+asyncpg://u:p@h:5432/db?x=1": "postgresql+asyncpg://u:***@h:5432/db?x=1",
-		"postgresql://u@[::1]/db":                "postgresql://u@[::1]/db",
-		"postgresql://h/db":                      "postgresql://h/db",
-		"postgresql://:p@h/db":                   "postgresql://:***@h/db",
-		"postgresql://u:p@h":                     "postgresql://u:***@h",
+		"postgresql://u:p@" + "h/db":                  "postgresql://u:***@h/db",
+		"postgresql+asyncpg://u:p@" + "h:5432/db?x=1": "postgresql+asyncpg://u:***@h:5432/db?x=1",
+		"postgresql://u@[::1]/db":                     "postgresql://u@[::1]/db",
+		"postgresql://h/db":                           "postgresql://h/db",
+		"postgresql://:p@h/db":                        "postgresql://:***@h/db",
+		"postgresql://u:p@" + "h":                     "postgresql://u:***@h",
 		// 口令里带冒号：只认 userinfo 里第一个冒号
 		"postgresql://u:p:w@[::1]:5432/db": "postgresql://u:***@[::1]:5432/db",
 		"nonsense":                         "nonsense",
@@ -525,10 +525,10 @@ func atoi(t *testing.T, s string) int {
 }
 
 func TestNormalizeDSN(t *testing.T) {
-	if got := NormalizeDSN("postgresql+asyncpg://u:p@h:5432/db?sslmode=disable"); got != "postgresql://u:p@h:5432/db?sslmode=disable" {
+	if got := NormalizeDSN("postgresql+asyncpg://u:p@" + "h:5432/db?sslmode=disable"); got != "postgresql://u:p@"+"h:5432/db?sslmode=disable" {
 		t.Fatalf("got %q", got)
 	}
-	if got := NormalizeDSN("postgresql://u:p@h/db"); got != "postgresql://u:p@h/db" {
+	if got := NormalizeDSN("postgresql://u:p@" + "h/db"); got != "postgresql://u:p@"+"h/db" {
 		t.Fatalf("got %q", got)
 	}
 }

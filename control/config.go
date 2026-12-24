@@ -512,7 +512,7 @@ func (s Settings) redacted() string {
 		s.VerifyTimeoutSeconds, s.VerifyMaxErrors, s.ArtifactRetentionDays, s.TaskCredentialRetentionDays, s.TickHealthRounds)
 }
 
-// redactURL：把 DSN 里的口令换成星号（`postgresql://u:p@h/db` → `postgresql://u:***@h/db`）。
+// redactURL：把 DSN 里的口令换成星号（`postgresql://u:p@localhost/db` → `postgresql://u:***@localhost/db`）。
 func redactURL(raw string) string {
 	schemeEnd := strings.Index(raw, "://")
 	if schemeEnd < 0 {

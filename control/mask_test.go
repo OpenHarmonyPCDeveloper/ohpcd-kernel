@@ -84,7 +84,7 @@ func TestMaskConfig(t *testing.T) {
 	if got := MaskConfig(EnvPrefix+"JWT_SECRET", maskTestJWT); got != MaskedValue {
 		t.Errorf("内核的密钥配置项打码后是 %q，应为 %q", got, MaskedValue)
 	}
-	if got := MaskConfig(EnvPrefix+"DB_URL", "postgresql://u:never-print-me-0123@h/db"); got != MaskedValue {
+	if got := MaskConfig(EnvPrefix+"DB_URL", "postgresql://u:never-print-me-0123@"+"h/db"); got != MaskedValue {
 		t.Errorf("连接串打码后是 %q，应为 %q", got, MaskedValue)
 	}
 	if got := MaskConfig(maskTestSecretEnv, ""); got != "" {

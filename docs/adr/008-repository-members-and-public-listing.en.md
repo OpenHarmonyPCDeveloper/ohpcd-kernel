@@ -5,7 +5,7 @@
 - Status: adopted; **implemented in code** (decided and implemented on 2026-12-15; the control plane follows this record — see `control/authz`, migration 029, and the corresponding entry in `docs/control-spec.md`; the portal side is not in this repository)
 - Date: decided on 2026-12-15
 - Basis: the user's three instructions of 2026-12-15 — the user permissions and visibility scope of the continuous integration page must be strictly controlled and designed, using stable, healthy open-source software where complete permission management is needed; the build status of repositories that are public on the hosting platform is visible to everyone, to show how many repositories the platform supports continuous integration for; the page follows GitHub's approach. The plan (keep the existing login, introduce an open-source authorization library into the control plane and add repository member roles; replacing the user-management product across the whole site is left until after launch) was approved by the user ("Plan A ok"). The specific trade-offs in this record are made by the assistant within that direction.
-- Related: ADR-006 (worker groups), ADR-007 (GitHub task source), `docs/control-spec.md`, the inventory `dev/research/20261215-user-permissions-inventory.md`
+- Related: ADR-006 (worker groups), ADR-007 (GitHub task source), `docs/control-spec.md`
 
 ## Context
 

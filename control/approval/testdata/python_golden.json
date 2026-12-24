@@ -677,7 +677,7 @@
    },
    {
     "texts": [
-     "测试需要连接 192.168.10.20 上的 PostgreSQL"
+     "测试需要连接 192.168.99.21 上的 PostgreSQL"
     ],
     "signals": []
    },
@@ -923,7 +923,7 @@
    },
    {
     "texts": [
-     "Connect to the PostgreSQL instance at 192.168.10.20 for integration tests"
+     "Connect to the PostgreSQL instance at 192.168.99.21 for integration tests"
     ],
     "signals": []
    },
@@ -1275,7 +1275,7 @@
     "texts": [
      "install_package",
      "numpy==2.1.0",
-     "测试需要连接 192.168.10.20 上的 PostgreSQL"
+     "测试需要连接 192.168.99.21 上的 PostgreSQL"
     ],
     "signals": []
    },
@@ -1355,7 +1355,7 @@
     "texts": [
      "install_package",
      "numpy==2.1.0",
-     "Connect to the PostgreSQL instance at 192.168.10.20 for integration tests"
+     "Connect to the PostgreSQL instance at 192.168.99.21 for integration tests"
     ],
     "signals": []
    },

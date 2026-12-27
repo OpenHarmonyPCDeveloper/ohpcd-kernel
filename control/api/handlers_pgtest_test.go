@@ -33,7 +33,7 @@ func TestMain(m *testing.M) {
 // apiTables：HTTP 层的用例会碰到全部表——只清租户与审计，其余靠外键级联。
 var apiTables = []string{"tenants", "audit_events", "audit_chains", "audit_anchor_leaves", "audit_anchors"}
 
-// testJWTSecret：工位令牌的签名密钥夹具值（金样录制所用的 API_JWT_SECRET，与单元测试夹具同一套取值，不是凭证）。
+// testJWTSecret：工位令牌的签名密钥夹具值，只在本包连库的接口测试里建凭证服务时用（apiServices）；金样数据里没有用它签出来的内容，各包单元测试的夹具（pgJWTSecret）也不是这个取值；不是凭证。
 var testJWTSecret = strings.Repeat("j", 48) + "Q1!~"
 
 // apiServices：真服务接好线。配置就是验身份用的那份夹具配置。

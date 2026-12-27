@@ -134,7 +134,7 @@ running ⇄ suspended_session（预留，MVP 不开放入口）
 ## 6. 与技术方案文档的差异（需回写基线）
 
 表里的「迁移 0xx」是拆分前的迁移编号（001–032）。拆分前的迁移文件保存在 `pgtest/legacy/`，只用来把已有的库升到拆分前的最后一版；
-拆分之后每个仓库从自己的基线文件开始（本仓库是 `control/migrations/033_baseline.sql`）。
+拆分之后每个仓库从自己的基线文件开始（本仓库是 `control/migrations/0033_baseline.sql`）。
 
 | 差异 | 依据 |
 |---|---|
@@ -143,7 +143,7 @@ running ⇄ suspended_session（预留，MVP 不开放入口）
 | 认领事务先锁工位行 | ADR-003 |
 | 审计按任务分链 + Merkle 锚（非全局单链） | 总体设计 §2.4 D-A |
 | 新增 `tenants` / `repositories` 表与 `tenant_id` 列 | 多租户/多仓库从第一天就位 |
-| 隔离级别由两级改三级 `strong` / `workspace` / `degraded`（`strong` 仅限内核级边界） | ADR-004（已落地：`control/migrations/033_baseline.sql` + 认领谓词 + `control/domain/isolation.go`，3×3 集成测试钉住两边一致） |
+| 隔离级别由两级改三级 `strong` / `workspace` / `degraded`（`strong` 仅限内核级边界） | ADR-004（已落地：`control/migrations/0033_baseline.sql` + 认领谓词 + `control/domain/isolation.go`，3×3 集成测试钉住两边一致） |
 | `isolation_requirement` 从 payload 提为独立列 | 认领查询要用它做筛选，放 JSONB 里没法走索引 |
 | 新增 `runs` / `run_jobs` 表、任务类型 `ci.actions`、6 个 `/v1/runs*` 端点（Actions 服务端的那一半） | ADR-005（AtomGit 流 Phase 1，迁移 011） |
 | 新增 `workflow_states` 表：单个工作流的启用 / 停用状态（表里只记停用的那一侧）与 `PUT /v1/repo-access/{repo_id}/workflows/state` | ADR-005 D11（迁移 016；对照 Actions 的 Disable workflow） |

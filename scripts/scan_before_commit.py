@@ -9,7 +9,9 @@
 有命中时退出码是 1：这时不要推送，先看命中的位置，确认是误报还是真的写进了不该入库的内容。
 退出码 0 表示没有命中（「只列出、不算命中」的几类可以有）。不在 git 仓库里、又没有给路径时退出码是 2。
 
-在 git 仓库里给了路径时，只在这些路径下的被跟踪文件里找，别的被跟踪文件不读，仓库里有单行很大的文件时也跑得完；没给路径时查整个暂存区。
+在 git 仓库里给了路径时，只在这些路径下的被跟踪文件里找，别的被跟踪文件不读；没给路径时查整个暂存区。
+匹配用 git grep 做：本机的 git 带 PCRE 时用 -P，仓库里有单行很大的文件（录下来的 JSON 等）时也很快扫完；
+git 不带 PCRE 时退回 -E，这时这种文件会让不带参数的扫描慢到跑不完，可以带上路径只扫一部分（脚本会提示）。
 
 查什么（在 git 仓库里查暂存区的版本，也就是将要提交的内容；不在 git 仓库里查磁盘上的文件）：
   凭据              私钥的开头、常见令牌的形态、JSON 网络令牌的形态、地址里带着账号口令
@@ -144,6 +146,28 @@ def git(repo, args):
     raise SystemExit(2)
 
 
+# git grep 用哪一种正则：-P（要 git 带 PCRE）或 -E。第一次用到时探测一次，结果记在这里
+REGEX_FLAG = None
+
+
+def regex_flag(repo):
+    """git grep 的正则开关：git 带 PCRE 时用 -P，否则用 -E。
+    -E 在单行很长的文件上（录下来的 JSON 等）慢到跑不完，内核和持续集成功能包两个仓库都因此扫不完；-P 不受影响。"""
+    global REGEX_FLAG
+    if REGEX_FLAG is None:
+        try:
+            proc = subprocess.run(["git", "grep", "--cached", "-q", "-P", "-e", "scan-regex-probe"],
+                                  cwd=repo, capture_output=True)
+            supported = proc.returncode in (0, 1)    # 没有命中时 git grep 的退出码是 1；不支持 -P 时是别的值
+        except OSError:
+            supported = False
+        REGEX_FLAG = "-P" if supported else "-E"
+        if not supported:
+            sys.stderr.write("本机的 git 不带 PCRE，扫描改用 -E：仓库里有单行很大的文件时，不带路径的扫描会很慢，"
+                             "可以带上路径只扫一部分。\n")
+    return REGEX_FLAG
+
+
 def unreadable(error):
     sys.stderr.write("读不了 %s：%s\n" % (error.filename, error.strerror))
     raise SystemExit(2)
@@ -194,7 +218,7 @@ class GitFiles:
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
                 f.write("\n".join(patterns) + "\n")
-            args = ["grep", "--cached", "-n", "-I", "-o", "-E", "-f", name]
+            args = ["grep", "--cached", "-n", "-I", "-o", regex_flag(self.repo), "-f", name]
             if insensitive:
                 args.append("-i")
             if self.paths:

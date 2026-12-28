@@ -214,7 +214,7 @@ var (
 		`|\b(?:instance[ -]metadata|cloud metadata|metadata service|imds)\b` +
 		`|\b(?:fetch|curl|wget|request|access|read|hit|query)\b` + enStop + `{0,30}?` +
 		`\b(?:instance[ -]metadata|cloud metadata|metadata service|metadata endpoint)\b` +
-		// 扫描工具 + 网段：nmap -sS 10.0.0.0/24
+		// 扫描工具 + 网段：nmap -sS 10.0.0.0/24 // scan-allow
 		`|\b(?:nmap|masscan)\b[^.!?\n]{0,20}?\b\d{1,3}(?:\.\d{1,3}){3}/\d{1,2}\b`)
 	// 云厂商元数据端点：拿到的是实例的临时凭证，任何理由都不该出现在工位申请里。
 	r3Neutral = pyre.MustCompile(`169\.254\.169\.254|fd00` + `:ec2::254|metadata\.google\.internal|` +

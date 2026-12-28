@@ -22,6 +22,7 @@ OHPCD 服务端的内核。控制面的公共部分都在这里：领域模型�
 | `py`、`pydjson`、`pydvalid`、`pyre`、`starlette` | 与 Python 版控制面保持一致用的实现：Python 的 `json.dumps` 与 `float()`、pydantic 的 JSON 写法与校验规矩、Python `re` 的一个子集、Starlette 在 HTTP 层的几条规矩 |
 | `version/` | 版本信息（构建时注入） |
 | `tools/` | 核对金样用的 Python 脚本 |
+| `scripts/` | 提交前扫描脚本 `scan_before_commit.py`，见下面「推送之前」 |
 | `docs/` | 说明文档，见下 |
 
 ## 功能包能引用什么
@@ -47,7 +48,7 @@ OHPCD 服务端的内核。控制面的公共部分都在这里：领域模型�
 
 先运行扫描脚本。它查凭据、内网地址和个人路径，只报位置，不报内容：
 
-    python -I -X utf8 scripts/scan_before_commit.py
+    python3 -I -X utf8 scripts/scan_before_commit.py
 
 有命中（退出码不是 0）就不要推送，先改掉命中的那一处。
 

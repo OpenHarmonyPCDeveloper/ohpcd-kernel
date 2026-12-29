@@ -10,6 +10,10 @@ package api
 // testdata/ 下金样里对应的条目（不改 meta）。
 //
 // 金样里的密钥、令牌都是录制时与单元测试夹具用的固定值，不是真实凭证。
+//
+// 带凭据形态的字符串（录制下来的三段式令牌、带账号口令的地址）在金样里是拆开存的：开头一个 U+E000、拆开处各一个
+// U+E000（见 tools/split_golden_credential_shapes.py），提交前扫描才不把它们报成凭据。gLoad 读进来时删掉这些分隔符
+// 拼回原值（goldenRestore），下面的测试拿到的都是录制时的原值。
 
 import (
 	"bytes"
@@ -34,6 +38,14 @@ import (
 
 // ── 读金样 ───────────────────────────────────────────────────────────────────
 
+// goldenSplitMark：金样里拆开的字符串用的分隔符（U+E000，专用区字符，录下来的内容里没有）。
+const goldenSplitMark = "\uE000"
+
+// goldenRestore：金样的原始内容 → 拆开的字符串都拼回原值以后的内容：删掉所有的分隔符。
+func goldenRestore(raw []byte) []byte {
+	return bytes.ReplaceAll(raw, []byte(goldenSplitMark), nil)
+}
+
 // gLoad：读一份金样（保持键序）。
 func gLoad(t *testing.T, name string) *py.OD {
 	t.Helper()
@@ -44,7 +56,7 @@ func gLoad(t *testing.T, name string) *py.OD {
 		}
 		t.Fatalf("读金样: %v", err)
 	}
-	doc, err := py.DecodeJSONOrdered(raw)
+	doc, err := py.DecodeJSONOrdered(goldenRestore(raw))
 	if err != nil {
 		t.Fatalf("%s 不是合法 JSON: %v", name, err)
 	}

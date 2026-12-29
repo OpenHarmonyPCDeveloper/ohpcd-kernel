@@ -66,7 +66,7 @@ func loadApprovalBulk(t *testing.T) *gaBulk {
 		t.Fatalf("读金样: %v", err)
 	}
 	var b gaBulk
-	if err := json.Unmarshal(raw, &b); err != nil {
+	if err := json.Unmarshal(goldenRestore(raw), &b); err != nil {
 		t.Fatalf("金样不是合法 JSON: %v", err)
 	}
 	return &b

@@ -50,7 +50,7 @@ func gsLoad(t *testing.T) *py.OD {
 		}
 		t.Fatalf("读金样: %v", err)
 	}
-	doc, err := py.DecodeJSONOrdered(raw)
+	doc, err := py.DecodeJSONOrdered(goldenRestore(raw))
 	if err != nil {
 		t.Fatalf("金样不是合法 JSON: %v", err)
 	}

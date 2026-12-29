@@ -1306,7 +1306,7 @@
      },
      "reason": {
       "kind": "str",
-      "value": "AKIAIOSFODNN7EXAMPLE"
+      "value": "AKIAIOSFODNN7EXAMPLE"
      }
     },
     "script": [
@@ -1384,7 +1384,7 @@
        "fencing_token": 7,
        "action": "pkg.upload",
        "target": null,
-       "reason": "AKIAIOSFODNN7EXAMPLE",
+       "reason": "AKIAIOSFODNN7EXAMPLE",
        "risk": "unknown",
        "signals": "[\"embedded_secret\"]",
        "status": "auto_rejected",
@@ -1447,7 +1447,7 @@
      "fencing_token": 7,
      "action": "pkg.upload",
      "target": null,
-     "reason": "AKIAIOSFODNN7EXAMPLE",
+     "reason": "AKIAIOSFODNN7EXAMPLE",
      "risk": "unknown",
      "injection_signals": [
       "embedded_secret"

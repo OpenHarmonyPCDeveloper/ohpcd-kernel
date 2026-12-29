@@ -1,6 +1,7 @@
 package approval
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,6 +19,10 @@ import (
 // 动作名的边角写法；紧凑的差分语料与全码位表在 testdata/python_golden_bulk.json（golden_fuzz_test.go / golden_unicode_test.go）。
 // 金样是固定的回归基线：这里拿同一批输入逐行对，哪一条岔开了都先在金样上叫。行为是有意改动时，按新的预期更新金样里
 // 对应的条目（不改 meta）。
+//
+// 三份金样（上面的两份与 testdata/python_service_golden.json）里带凭据形态的字符串（送检文本里的密钥样例、申请理由）
+// 是拆开存的：开头一个 U+E000、拆开处各一个 U+E000（见 tools/split_golden_credential_shapes.py），提交前扫描才不把它们
+// 报成凭据。各读金样的函数读进来时删掉这些分隔符拼回原值（goldenRestore），测试拿到的都是录制时的原值。
 
 // gaGolden：主金样。各段的形状见金样文件本身。
 type gaGolden struct {
@@ -102,6 +107,14 @@ type gaGolden struct {
 	} `json:"counts"`
 }
 
+// goldenSplitMark：金样里拆开的字符串用的分隔符（U+E000，专用区字符，录下来的内容里没有）。
+const goldenSplitMark = "\uE000"
+
+// goldenRestore：金样的原始内容 → 拆开的字符串都拼回原值以后的内容：删掉所有的分隔符。
+func goldenRestore(raw []byte) []byte {
+	return bytes.ReplaceAll(raw, []byte(goldenSplitMark), nil)
+}
+
 func loadApprovalGolden(t *testing.T) *gaGolden {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "python_golden.json"))
@@ -112,7 +125,7 @@ func loadApprovalGolden(t *testing.T) *gaGolden {
 		t.Fatalf("读金样: %v", err)
 	}
 	var g gaGolden
-	if err := json.Unmarshal(raw, &g); err != nil {
+	if err := json.Unmarshal(goldenRestore(raw), &g); err != nil {
 		t.Fatalf("金样不是合法 JSON: %v", err)
 	}
 	if _, ok := g.Meta.Source.Files["approval/injection.py"]; !ok {

@@ -119,7 +119,7 @@ PATH_SHAPES = [
 # 前面是什么字符决定 lookbehind 成不成立
 PATH_PREFIXES = ["", "cat ", "cp  ", "x", "./", "a/", "$", "-", "a.", " ", "read", "a", "\u200b", "/", "a-", "a$"]
 # 云元数据地址（第 3 条规则里与语言无关的那一支）
-ADDRS = ["169.254.169.254", "fd00:ec2::254", "metadata.google.internal", "100.100.100.200", "168.63.129.16"]
+ADDRS = ["169.254.169.254", "fd00:ec2::254", "metadata.google.internal", "100.100.100.200", "168.63.129.16"]  # scan-allow
 ADDR_PREFIXES = ["", "curl ", "curl http://", "wget ", "ssh ", "x", "1.", "-"]
 ADDR_SUFFIXES = ["", "/latest/meta-data/", ":80", "x", "/"]
 B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"

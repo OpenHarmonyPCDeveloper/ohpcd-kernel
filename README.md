@@ -61,7 +61,7 @@ OHPCD 服务端的内核。控制面的公共部分都在这里：领域模型�
 - [docs/architecture.md](docs/architecture.md)：控制面的架构（分层、模块职责、依赖规则、租约内核、安全基线）
 - [docs/kernel-code-interface.md](docs/kernel-code-interface.md)：内核的代码接口
 - [docs/server-split.md](docs/server-split.md)：四个仓库怎么分工
-- [docs/contributor-tasks.md](docs/contributor-tasks.md)：贡献者任务的核心设计（草案）：发布、领取、完成与放弃领取，以及内核要为此新增的能力
+- [docs/contributor-tasks.md](docs/contributor-tasks.md)：贡献者任务的核心设计（第 2 版，2026-12-29）：发布、领取、完成与放弃领取，以及内核要为此新增的能力
 - [docs/portal-token.md](docs/portal-token.md)：门户令牌的格式与内核验签的规矩
 - [docs/adr/](docs/adr/)：决定记录
 
